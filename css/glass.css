@@ -1,0 +1,85 @@
+/* Glass theme: soft warm backdrop, frosted cards, hairline light edges.
+   Loaded after app.css, so it only restyles; layout stays in app.css. */
+
+:root{
+  --card:rgba(255,255,255,.58);
+  --line:rgba(60,60,67,.12);
+  --glass-edge:rgba(255,255,255,.75);
+  --glass-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 10px 30px -12px rgba(90,40,10,.22),0 2px 6px -2px rgba(0,0,0,.06);
+  --blur:blur(22px) saturate(170%);
+}
+
+/* Backdrop: warm glow orbs on a pale base, fixed behind everything */
+html{background:#F6EFEA}body{background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(340px 300px at calc(50% - 170px) 6%,rgba(255,150,95,.55),transparent 70%),
+    radial-gradient(320px 300px at calc(50% + 190px) 34%,rgba(255,200,150,.6),transparent 70%),
+    radial-gradient(360px 320px at calc(50% - 150px) 68%,rgba(255,215,190,.8),transparent 70%),
+    radial-gradient(380px 340px at calc(50% + 160px) 96%,rgba(214,90,40,.3),transparent 70%),
+    #F6EFEA}
+#app{background:transparent}
+@media (min-width:600px){#app{background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 0 0 1px rgba(255,255,255,.6) inset,0 30px 80px -20px rgba(90,40,10,.35)}}
+
+/* Frosted surfaces */
+.card,.kpi,.stat,.btn.ghost,.btn.danger,.glass,.composer,.tabs{
+  background:var(--card);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border:1px solid var(--glass-edge);
+  box-shadow:var(--glass-shadow)}
+.card{border-radius:24px}
+.kpi,.stat{border-radius:20px}
+.glass,.tabs,.composer{background:rgba(255,255,255,.55)}
+.tabs{height:64px;border-radius:32px}
+.tab{color:#5A5A60;padding-top:9px}
+.tab[aria-current=page]{color:var(--accent)}
+.tab[aria-current=page]::before{content:"";position:absolute;inset:6px 8px;border-radius:24px;background:rgba(196,65,12,.12);z-index:-1}
+
+/* Headings: a touch tighter, cleaner */
+h1{letter-spacing:-.02em}
+.sh{letter-spacing:.06em;font-size:12px;color:#7A6E68}
+
+/* Buttons: glossy accent */
+.btn.primary{background:linear-gradient(180deg,#D9551E 0%,#C4410C 100%);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 20px -8px rgba(196,65,12,.7)}
+.btn.primary:active{transform:scale(.98)}
+.chip{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* Inputs: light frosted wells */
+.in{background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(0,0,0,.05) inset}
+.sets input{background:rgba(255,255,255,.75);box-shadow:0 1px 2px rgba(0,0,0,.06) inset}
+.seg{background:rgba(118,118,128,.12)}
+.seg input:checked+span{background:rgba(255,255,255,.95)}
+.tick i{background:rgba(118,118,128,.16)}
+
+/* Dark heroes become smoked glass */
+.hero{background:linear-gradient(135deg,rgba(38,28,24,.92),rgba(24,18,16,.86));border:1px solid rgba(255,255,255,.14);box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 18px 40px -16px rgba(40,15,5,.55)}
+.hero::after{content:"";position:absolute;width:220px;height:220px;right:-70px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(255,130,70,.45),transparent 70%);pointer-events:none}
+.hero-ember{background:linear-gradient(135deg,#E0612A,#B83A08)}
+.hero-ember::after{background:radial-gradient(circle,rgba(255,255,255,.35),transparent 70%)}
+.hero-photo{background:linear-gradient(90deg,rgba(24,18,16,.95) 40%,rgba(24,18,16,.5) 68%,rgba(24,18,16,0) 100%),url(../assets/strength.webp) right center/cover no-repeat,#1F1A17}
+.hero-photo::after{display:none}
+.hero>*{position:relative;z-index:1}
+
+/* Chat */
+.msg.them{background:rgba(255,255,255,.7);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--glass-edge)}
+.msg.me{background:linear-gradient(180deg,#D9551E,#C4410C)}
+.restbar{background:rgba(28,22,20,.82);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid rgba(255,255,255,.12)}
+.toast{background:rgba(28,22,20,.85);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.note{background:rgba(253,235,223,.7);border:1px solid rgba(255,255,255,.7)}
+
+/* Artwork sits on glass: drop the multiply tint, give it a soft white disc */
+img[src*="assets/art/"]{mix-blend-mode:normal}
+.card img[src*="assets/art/"]{background:rgba(255,255,255,.7)}
+.photo{background:rgba(255,255,255,.5)}
+.sk{background:linear-gradient(90deg,rgba(255,255,255,.45) 0%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.45) 100%);background-size:200% 100%}
+.progress{background:rgba(118,118,128,.16)}
+
+/* Fallback where blur is unsupported: solid enough to read */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--card:rgba(255,255,255,.92)}
+}
+@media (prefers-reduced-transparency:reduce){
+  :root{--card:#fff}
+  .glass,.tabs,.composer{background:#fff}
+}
+img[src*="assets/art/welcome-"]{border-radius:50%;background:rgba(255,255,255,.7);box-shadow:var(--glass-shadow)}
