@@ -1,4 +1,4 @@
-import { html, mount, loading, toast, formData, num, back } from './ui.js';
+import { html, mount, loading, toast, formData, num, back, icons8Credit } from './ui.js';
 import { sb, state, configured, go, q, loadProfile } from './state.js';
 import * as client from './client.js';
 import * as coach from './coach.js';
@@ -19,6 +19,7 @@ function welcome() {
       <button class="link" type="button" data-act="forgot" style="align-self:center">Forgot password?</button>
     </form>
     <a class="btn ghost" href="#/signup">I'm new: join with a code</a>
+    ${icons8Credit()}
   </div>`, {
     async login(f) {
       const d = formData(f), err = f.querySelector('#err');

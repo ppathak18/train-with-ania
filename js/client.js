@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, art, exerciseImage, emptyState } from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, art, exerciseImage, emptyState , icon3d} from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
 import { loadData, computeClient, clientInsights, weekStart } from './insights.js';
@@ -212,9 +212,9 @@ async function workout(id) {
       ${art(pbs.length ? 'success-personal-best' : 'success-workout-finished', 180, '')}
       <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p></div>
       <div class="kpis" style="width:100%">
-        <div class="kpi"><b>${logs.length}</b><span class="xs">Sets</span></div>
-        <div class="kpi"><b>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
-        <div class="kpi"><b>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
+        <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('dumbbell', 24)}</span><b>${logs.length}</b><span class="xs">Sets</span></div>
+        <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('bolt', 24)}</span><b>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
+        <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('today', 24)}</span><b>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
       </div>
       ${pbs.length ? html`<div class="card pad" style="width:100%;display:flex;gap:12px;align-items:center;text-align:left">${art('badge-first-personal-best', 52)}<div><div class="t" style="font-weight:600">New personal best${pbs.length > 1 ? 's' : ''}</div><div class="s">${pbs.join(' · ')}</div></div></div>` : ''}
       <div style="display:flex;flex-direction:column;gap:10px;width:100%">
@@ -323,9 +323,9 @@ export async function progressBlocks(p, data) {
   const lastM = [...full].reverse().find((c) => c.waist_cm || c.hips_cm || c.chest_cm);
   return html`
     <div class="kpis">
-      <div class="kpi"><b>${s.totalDone}</b><span class="xs">Workouts done</span></div>
-      <div class="kpi"><b style="display:flex;align-items:center;gap:4px">${s.streak}${icon.flame({ size: 18, stroke: '#C4410C' })}</b><span class="xs">Week streak</span></div>
-      <div class="kpi"><b>${s.sinceStart == null ? '–' : (s.sinceStart > 0 ? '+' : '') + s.sinceStart}</b><span class="xs">kg since start</span></div>
+      <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('dumbbell', 26)}</span><b>${s.totalDone}</b><span class="xs">Workouts done</span></div>
+      <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('flame', 26)}</span><b>${s.streak}</b><span class="xs">Week streak</span></div>
+      <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('scale', 26)}</span><b>${s.sinceStart == null ? '–' : (s.sinceStart > 0 ? '+' : '') + s.sinceStart}</b><span class="xs">kg since start</span></div>
     </div>
     <div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="t" style="font-weight:600">Workouts per week</span><span class="xs">8 weeks</span></div>

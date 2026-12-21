@@ -47,27 +47,33 @@ export const num = (v) => (v === '' || v == null ? null : Number(String(v).repla
 // ── icons (stroke SVG) ──
 const svg = (d, { size = 24, stroke = 'currentColor', w = 2, fill = 'none' } = {}) =>
   raw(`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`);
+// Icons8 (ios-filled, free with a link to icons8.com, shown in Settings and on the sign-in screen).
+// Drawn as a mask so the colour follows currentColor or the old `stroke` option.
+const i8 = (name) => ({ size = 24, stroke = 'currentColor' } = {}) =>
+  raw(`<span aria-hidden="true" class="i8" style="width:${size}px;height:${size}px;background-color:${stroke};-webkit-mask-image:url(assets/icons8/${name}.png);mask-image:url(assets/icons8/${name}.png)"></span>`);
+export const icon3d = (name, size = 28) => raw(`<img src="assets/icons8/3d-${name}.png" width="${size}" height="${size}" alt="" style="flex:none">`);
+export const icons8Credit = () => html`<p class="xs" style="text-align:center;margin:0">Icons by <a href="https://icons8.com" target="_blank" rel="noopener" style="color:var(--accent)">Icons8</a></p>`;
 export const icon = {
-  today: (o) => svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', o),
-  people: (o) => svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5a5 5 0 0 1 4.5 5"/>', o),
-  chat: (o) => svg('<path d="M4 5h16v11H9l-5 4z"/>', o),
-  gear: (o) => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', o),
-  trend: (o) => svg('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', o),
-  clip: (o) => svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>', o),
-  dumbbell: (o) => svg('<path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/>', o),
+  today: i8('today'),
+  people: i8('people'),
+  chat: i8('chat'),
+  gear: i8('gear'),
+  trend: i8('trend'),
+  clip: i8('clip'),
+  dumbbell: i8('dumbbell'),
   chev: (o) => svg('<path d="M9 5l7 7-7 7"/>', { size: 14, w: 3, ...o }),
   back: (o) => svg('<path d="M15 5l-7 7 7 7"/>', { size: 22, w: 2.6, ...o }),
   plus: (o) => svg('<path d="M12 5v14M5 12h14"/>', o),
   check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, stroke: '#fff', ...o }),
   up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, stroke: '#fff', ...o }),
   trash: (o) => svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', o),
-  bell: (o) => svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>', o),
-  trophy: (o) => svg('<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z"/>', o),
-  flame: (o) => svg('<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.1 0-3.2 2.3-5 3.6-7.9.4 1.9 1.4 3 2.4 3.4C11.3 7.2 13 4.6 15.4 3c-.3 3 1 4.8 2 6.4a7 7 0 0 1 1.1 5.5C17.9 18.6 15.5 21 12 21z"/>', o),
-  scale: (o) => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 9.5a5 5 0 0 1 7 0L13 12"/>', o),
-  timer: (o) => svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>', o),
-  bolt: (o) => svg('<path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/>', o),
-  sparkle: (o) => svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>', o),
+  bell: i8('bell'),
+  trophy: i8('trophy'),
+  flame: i8('flame'),
+  scale: i8('scale'),
+  timer: i8('timer'),
+  bolt: i8('bolt'),
+  sparkle: i8('sparkle'),
 };
 
 export const back = (href, label) => html`<a class="back" href="${href}">${icon.back()}${label}</a>`;
@@ -156,7 +162,7 @@ const toneStyle = { risk: ['#FDE7EA', '#A3001A'], win: ['#E6F4EA', '#1B6B30'], p
 export function insightRows(list, { showWho = false } = {}) {
   return html`<div class="card">${list.map((i) => html`
     <div class="row ins" style="align-items:center;min-height:64px">
-      ${showWho && i.who ? avatar(i.who.full_name, i.who.id, 40) : html`<span class="av" style="background:${toneStyle[i.tone][0]};color:${toneStyle[i.tone][1]}">${icon[i.icon]({ size: 20 })}</span>`}
+      ${showWho && i.who ? avatar(i.who.full_name, i.who.id, 40) : html`<span class="av i3d">${icon3d(i.icon, 28)}</span>`}
       <div class="grow"><div class="t" style="font-weight:600;font-size:16px;line-height:21px">${i.title}</div><div class="s" style="font-size:14px;line-height:19px">${i.detail}</div></div>
       ${i.action ? html`<a class="chip" href="${i.action.href}" style="background:${toneStyle[i.tone][0]};color:${toneStyle[i.tone][1]}">${i.action.label}</a>` : ''}
     </div>`)}</div>`;

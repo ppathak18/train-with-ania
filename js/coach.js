@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, longDate, ring, insightRows, art, emptyState } from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, longDate, ring, insightRows, art, emptyState, icon3d, icons8Credit } from './ui.js';
 import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
@@ -93,9 +93,9 @@ async function today() {
     </section>
 
     <div class="kpis">
-      <a class="kpi" href="#/coach/clients"><b>${active.length}</b><span class="xs">Active clients</span></a>
-      <div class="kpi"><b>${stats.reduce((a, s) => a + s.pendingCheckins.length, 0)}</b><span class="xs">Check-ins to review</span></div>
-      <a class="kpi" href="#/coach/messages"><b>${badge}</b><span class="xs">Unread messages</span></a>
+      <a class="kpi" href="#/coach/clients" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('people', 26)}</span><b>${active.length}</b><span class="xs">Active clients</span></a>
+      <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('clip', 26)}</span><b>${stats.reduce((a, s) => a + s.pendingCheckins.length, 0)}</b><span class="xs">Check-ins to review</span></div>
+      <a class="kpi" href="#/coach/messages" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('chat', 26)}</span><b>${badge}</b><span class="xs">Unread messages</span></a>
     </div>
 
     <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">${icon.sparkle({ size: 14, stroke: '#6E6E73' })}Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
@@ -348,6 +348,7 @@ async function settings() {
       <input class="in" name="full_name" value="${state.profile.full_name}" required aria-label="Your name">
       <button class="btn ghost" type="submit" style="border:1px solid #E3E3E8">Save name</button></div></form>
     <button class="btn danger" data-act="signout">Sign out</button>
+    ${icons8Credit()}
   </div>${bar('settings')}`, {
     async copy() { await navigator.clipboard.writeText(link()); toast('Link copied'); },
     async code(f) {
