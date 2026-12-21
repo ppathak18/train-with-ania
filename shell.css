@@ -1,0 +1,6 @@
+html,body{margin:0;background:#DCDCE2;min-height:100%}
+.ph{width:390px;height:844px;margin:24px auto;border-radius:44px;box-shadow:0 20px 60px rgba(0,0,0,.22);overflow:hidden}
+@media (max-width:500px){
+  body{background:#F2F2F7}
+  .ph{width:100%;height:auto;min-height:max(100dvh,800px);margin:0;border-radius:0;box-shadow:none}
+}
