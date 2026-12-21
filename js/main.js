@@ -1,0 +1,184 @@
+import { html, mount, loading, toast, formData, num, back } from './ui.js';
+import { sb, state, configured, go, q, loadProfile } from './state.js';
+import * as client from './client.js';
+import * as coach from './coach.js';
+
+// ── auth & profile screens ──
+
+function welcome() {
+  mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 72px)">
+    <div style="width:72px;height:72px;border-radius:22px;background:var(--accent);display:flex;align-items:center;justify-content:center">
+      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/></svg></div>
+    <div><h1 style="font-size:40px;line-height:46px">Train with Ania</h1>
+    <p class="t" style="margin:8px 0 0;color:#3C3C43">Your workouts, check-ins and coach, in one place.</p></div>
+    <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">
+      <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" type="submit">Sign in</button>
+      <button class="link" type="button" data-act="forgot" style="align-self:center">Forgot password?</button>
+    </form>
+    <a class="btn ghost" href="#/signup">I'm new: join with a code</a>
+  </div>`, {
+    async login(f) {
+      const d = formData(f), err = f.querySelector('#err');
+      err.textContent = '';
+      const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
+      if (error) { err.textContent = error.message === 'Invalid login credentials' ? 'That email and password don’t match.' : error.message; return; }
+      route();
+    },
+    async forgot(el) {
+      const email = el.form.email.value.trim();
+      const err = el.form.querySelector('#err');
+      if (!email) { err.textContent = 'Type your email above first.'; return; }
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#/new-password' });
+      err.textContent = '';
+      toast(error ? error.message : 'Check your email for a reset link.');
+    },
+  });
+}
+
+function signup() {
+  const code = new URLSearchParams(location.hash.split('?')[1] || '').get('code') || '';
+  mount(html`<div class="page notabs">
+    ${back('#/', 'Sign in')}
+    <div><h1 class="sm">Join Ania’s coaching</h1>
+    <p class="s" style="margin:6px 0 0">Ania gave you a join code or an invite link.</p></div>
+    <form data-form="signup" class="card pad" style="display:flex;flex-direction:column;gap:14px">
+      <label class="field"><span>Your name</span><input class="in" name="full_name" autocomplete="name" required></label>
+      <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Password (8 or more characters)</span><input class="in" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Join code</span><input class="in" name="join_code" value="${code}" autocapitalize="characters" style="text-transform:uppercase"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" type="submit">Create account</button>
+    </form>
+  </div>`, {
+    async signup(f) {
+      const d = formData(f), err = f.querySelector('#err');
+      err.textContent = '';
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      try {
+        if (d.join_code) {
+          const ok = await q(sb.rpc('check_join_code', { code: d.join_code }));
+          if (!ok) { err.textContent = 'That join code doesn’t match. Check it with Ania.'; return; }
+        }
+        const { data, error } = await sb.auth.signUp({
+          email: d.email.trim(), password: d.password,
+          options: { data: { full_name: d.full_name.trim(), join_code: d.join_code.trim() }, emailRedirectTo: location.origin + location.pathname },
+        });
+        if (error) {
+          err.textContent = /database error/i.test(error.message) ? 'That join code doesn’t match. Check it with Ania.' : error.message;
+          return;
+        }
+        if (!data.session) {
+          mount(html`<div class="page notabs" style="padding-top:120px"><h1 class="sm">Check your email</h1>
+            <p class="t" style="margin:0">We sent a link to <b>${d.email}</b>. Open it on this phone to finish joining.</p>
+            <a class="btn ghost" href="#/">Back to sign in</a></div>`);
+          return;
+        }
+        route();
+      } catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
+    },
+  });
+}
+
+function newPassword() {
+  mount(html`<div class="page notabs" style="padding-top:100px">
+    <h1 class="sm">Choose a new password</h1>
+    <form data-form="save" class="card pad" style="display:flex;flex-direction:column;gap:14px">
+      <label class="field"><span>New password</span><input class="in" name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" type="submit">Save password</button>
+    </form></div>`, {
+    async save(f) {
+      const { error } = await sb.auth.updateUser({ password: formData(f).password });
+      if (error) { f.querySelector('#err').textContent = error.message; return; }
+      toast('Password saved'); go('#/');
+    },
+  });
+}
+
+const diets = ['Vegetarian', 'Eggetarian', 'Non-vegetarian', 'Vegan'];
+export function profileForm(first) {
+  const p = state.profile;
+  mount(html`<div class="page notabs">
+    ${first ? '' : back('#/me', 'Today')}
+    <div><h1 class="sm">${first ? 'Tell Ania about you' : 'Your details'}</h1>
+    <p class="s" style="margin:6px 0 0">Ania uses this to plan your training. Only she can see it.</p></div>
+    <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
+      <div class="card pad" style="display:flex;flex-direction:column;gap:14px">
+        <label class="field"><span>Name</span><input class="in" name="full_name" value="${p.full_name}" required></label>
+        <label class="field"><span>Phone (for WhatsApp)</span><input class="in" name="phone" type="tel" value="${p.phone || ''}"></label>
+        <label class="field"><span>Your main goal</span><textarea class="in" name="goal" required placeholder="For example: lose 6 kg by June, or my first pull-up">${p.goal || ''}</textarea></label>
+        <div class="grid2">
+          <label class="field"><span>Height (cm)</span><input class="in" name="height_cm" inputmode="decimal" value="${p.height_cm ?? ''}"></label>
+          <label class="field"><span>Weight now (kg)</span><input class="in" name="start_weight_kg" inputmode="decimal" value="${p.start_weight_kg ?? ''}"></label>
+        </div>
+        <label class="field"><span>Food preference</span><select class="in" name="diet_pref">
+          ${diets.map((d) => html`<option ${p.diet_pref === d ? 'selected' : ''}>${d}</option>`)}</select></label>
+        <label class="field"><span>Injuries or health conditions</span><textarea class="in" name="injuries" placeholder="Anything Ania should work around. Write “none” if nothing.">${p.injuries || ''}</textarea></label>
+        <label class="field"><span>Days and times you can train</span><input class="in" name="training_days" value="${p.training_days || ''}" placeholder="For example: Mon, Wed, Sat evenings"></label>
+      </div>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" type="submit">${first ? 'Start training' : 'Save'}</button>
+      ${first ? '' : html`<button class="btn danger" type="button" data-act="signout">Sign out</button>`}
+    </form></div>`, {
+    async save(f) {
+      const d = formData(f);
+      try {
+        state.profile = await q(sb.from('profiles').update({
+          full_name: d.full_name.trim(), phone: d.phone.trim() || null, goal: d.goal.trim(),
+          height_cm: num(d.height_cm), start_weight_kg: num(d.start_weight_kg), diet_pref: d.diet_pref,
+          injuries: d.injuries.trim() || null, training_days: d.training_days.trim() || null,
+          onboarded_at: p.onboarded_at || new Date().toISOString(),
+        }).eq('id', p.id).select().single());
+        toast('Saved'); go('#/me');
+      } catch (e) { f.querySelector('#err').textContent = e.message; }
+    },
+    signout,
+  });
+}
+
+export async function signout() {
+  await sb.auth.signOut();
+  state.profile = null; state.coach = null;
+  go('#/');
+}
+
+function notConfigured() {
+  mount(html`<div class="page notabs" style="padding-top:100px"><h1 class="sm">Almost ready</h1>
+    <p class="t" style="margin:0">This app isn’t connected to its database yet. Add the Supabase details to <code>js/config.js</code>.</p></div>`);
+}
+
+// ── router ──
+async function route() {
+  if (!configured) return notConfigured();
+  const [path] = location.hash.replace(/^#/, '').split('?');
+  const parts = path.split('/').filter(Boolean);
+  if (parts[0] === 'new-password') return newPassword();
+  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } }
+  const p = state.profile;
+  if (!p) return parts[0] === 'signup' ? signup() : welcome();
+  try {
+    if (p.role === 'coach') {
+      if (parts[0] !== 'coach') return go('#/coach');
+      return await coach.route(parts.slice(1));
+    }
+    if (!p.onboarded_at) return profileForm(true);
+    if (parts[0] !== 'me') return go('#/me');
+    if (parts[1] === 'profile') return profileForm(false);
+    return await client.route(parts.slice(1));
+  } catch (e) {
+    console.error(e);
+    mount(html`<div class="page notabs" style="padding-top:100px"><h1 class="sm">Something went wrong</h1><p class="err">${e.message}</p><a class="btn ghost" href="#/">Start again</a></div>`);
+  }
+}
+
+window.addEventListener('hashchange', route);
+if (configured) {
+  sb.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') go('#/new-password');
+    if (event === 'SIGNED_OUT') state.profile = null;
+  });
+}
+route();

@@ -1,0 +1,225 @@
+-- Train with Ania · database schema (stage 1)
+-- Run once in Supabase: Dashboard › SQL Editor › New query › paste › Run.
+-- BEFORE running, change the two values in the "settings" insert near the end:
+--   coach_email: the email Ania will sign up with (she becomes the coach)
+--   join_code:   the code clients type when they sign up (Ania can change it later in the app)
+
+
+-- ───────────── Tables ─────────────
+
+create table public.settings (
+  id int primary key default 1 check (id = 1),
+  coach_email text not null,
+  join_code text not null
+);
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null,
+  full_name text not null default '',
+  role text not null default 'client' check (role in ('coach', 'client')),
+  status text not null default 'active' check (status in ('active', 'paused', 'archived')),
+  phone text,
+  goal text,
+  height_cm numeric,
+  start_weight_kg numeric,
+  diet_pref text,
+  injuries text,
+  training_days text,
+  onboarded_at timestamptz,
+  coach_notes text,
+  created_at timestamptz not null default now()
+);
+
+create table public.workouts (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null,
+  scheduled_on date not null default current_date,
+  note text,
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on public.workouts (client_id, scheduled_on);
+
+create table public.workout_items (
+  id uuid primary key default gen_random_uuid(),
+  workout_id uuid not null references public.workouts(id) on delete cascade,
+  position int not null default 0,
+  exercise text not null,
+  sets int not null default 3 check (sets between 1 and 20),
+  reps text not null default '10',
+  load text,
+  rest_s int default 90,
+  cue text
+);
+create index on public.workout_items (workout_id, position);
+
+create table public.set_logs (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.workout_items(id) on delete cascade,
+  workout_id uuid not null references public.workouts(id) on delete cascade,
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  set_no int not null,
+  kg numeric,
+  reps int,
+  done_at timestamptz not null default now(),
+  unique (item_id, set_no)
+);
+create index on public.set_logs (client_id, done_at);
+
+create table public.checkins (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  weight_kg numeric,
+  waist_cm numeric,
+  hips_cm numeric,
+  chest_cm numeric,
+  energy int check (energy between 1 and 5),
+  sleep int check (sleep between 1 and 5),
+  hunger int check (hunger between 1 and 5),
+  adherence int check (adherence between 1 and 5),
+  notes text,
+  photo_front text,
+  photo_side text,
+  photo_back text,
+  coach_reply text,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on public.checkins (client_id, created_at desc);
+
+create table public.messages (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (length(body) between 1 and 4000),
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on public.messages (client_id, created_at);
+
+-- ───────────── Helpers ─────────────
+
+create or replace function public.is_coach() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and role = 'coach');
+$$;
+
+-- Anyone may check a join code before signing up (returns true/false only).
+create or replace function public.check_join_code(code text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from settings where upper(join_code) = upper(trim(code)));
+$$;
+grant execute on function public.check_join_code(text) to anon, authenticated;
+
+-- New sign-up: Ania's email becomes the coach; everyone else needs the join code.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s settings;
+begin
+  select * into s from settings where id = 1;
+  if s is null then raise exception 'App is not set up yet'; end if;
+  if lower(new.email) = lower(s.coach_email) then
+    insert into profiles (id, email, full_name, role, onboarded_at)
+    values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Ania'), 'coach', now());
+  else
+    if upper(coalesce(trim(new.raw_user_meta_data->>'join_code'), '')) <> upper(s.join_code) then
+      raise exception 'Invalid join code';
+    end if;
+    insert into profiles (id, email, full_name)
+    values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''));
+  end if;
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Clients may edit their own profile, but not their role, status or Ania's notes.
+create or replace function public.guard_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_coach() then
+    new.role := old.role;
+    new.status := old.status;
+    new.coach_notes := old.coach_notes;
+    new.email := old.email;
+  end if;
+  return new;
+end $$;
+create trigger guard_profile before update on public.profiles
+  for each row execute function public.guard_profile();
+
+-- Clients may only mark their own check-in fields; the reply is Ania's.
+create or replace function public.guard_checkin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_coach() then
+    new.coach_reply := old.coach_reply;
+    new.reviewed_at := old.reviewed_at;
+  end if;
+  return new;
+end $$;
+create trigger guard_checkin before update on public.checkins
+  for each row execute function public.guard_checkin();
+
+-- ───────────── Row level security ─────────────
+
+alter table public.settings enable row level security;
+alter table public.profiles enable row level security;
+alter table public.workouts enable row level security;
+alter table public.workout_items enable row level security;
+alter table public.set_logs enable row level security;
+alter table public.checkins enable row level security;
+alter table public.messages enable row level security;
+
+create policy "coach reads settings" on public.settings for select using (is_coach());
+create policy "coach updates settings" on public.settings for update using (is_coach());
+
+create policy "see own profile or coach sees all" on public.profiles for select
+  using (id = auth.uid() or is_coach() or role = 'coach');
+create policy "update own profile or coach" on public.profiles for update
+  using (id = auth.uid() or is_coach());
+
+create policy "client sees own workouts" on public.workouts for select using (client_id = auth.uid() or is_coach());
+create policy "coach writes workouts" on public.workouts for insert with check (is_coach());
+create policy "client completes, coach edits" on public.workouts for update using (client_id = auth.uid() or is_coach());
+create policy "coach deletes workouts" on public.workouts for delete using (is_coach());
+
+create policy "see items of visible workouts" on public.workout_items for select
+  using (is_coach() or exists (select 1 from workouts w where w.id = workout_id and w.client_id = auth.uid()));
+create policy "coach writes items" on public.workout_items for all using (is_coach()) with check (is_coach());
+
+create policy "see own logs" on public.set_logs for select using (client_id = auth.uid() or is_coach());
+create policy "client logs own sets" on public.set_logs for insert with check (
+  client_id = auth.uid() and exists (select 1 from workouts w where w.id = workout_id and w.client_id = auth.uid()));
+create policy "client edits own logs" on public.set_logs for update using (client_id = auth.uid());
+create policy "client removes own logs" on public.set_logs for delete using (client_id = auth.uid());
+
+create policy "see own checkins" on public.checkins for select using (client_id = auth.uid() or is_coach());
+create policy "client sends checkin" on public.checkins for insert with check (client_id = auth.uid());
+create policy "client fixes own, coach replies" on public.checkins for update using (client_id = auth.uid() or is_coach());
+
+create policy "see own thread" on public.messages for select using (client_id = auth.uid() or is_coach());
+create policy "send in own thread" on public.messages for insert with check (
+  sender_id = auth.uid() and (client_id = auth.uid() or is_coach()));
+create policy "mark read" on public.messages for update using (client_id = auth.uid() or is_coach());
+
+-- ───────────── Photos (private bucket) ─────────────
+
+insert into storage.buckets (id, name, public) values ('checkins', 'checkins', false)
+  on conflict (id) do nothing;
+
+create policy "client uploads own photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'checkins' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "client and coach view photos" on storage.objects for select to authenticated
+  using (bucket_id = 'checkins' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_coach()));
+
+-- ───────────── Live chat ─────────────
+
+alter publication supabase_realtime add table public.messages;
+
+-- ───────────── Your values ─────────────
+-- Change these two before you run this file.
+insert into public.settings (id, coach_email, join_code)
+values (1, 'ania@example.com', 'ANIA2027');

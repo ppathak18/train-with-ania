@@ -1,7 +1,42 @@
 # Train with Ania
 
-A personal training app preview for Ania and her clients: trainer day view, client list and profiles, a workout builder, and the client side (today's workout, live set logging, progress, chat).
+A coaching app for Ania and her clients. Works in any phone browser and can be added to the home screen like a normal app.
 
-Live: https://ppathak18.github.io/train-with-ania/
+**Live:** https://ppathak18.github.io/train-with-ania/
+**Design preview (sample data):** https://ppathak18.github.io/train-with-ania/preview/
 
-Plain HTML, CSS and a small JS file. Sample data only; nothing is saved.
+## What's in it (stage 1)
+
+**Clients**
+- Join with Ania's invite link or join code, then fill in a short form (goal, height, weight, food preference, injuries, training days)
+- Today: next workout, Ania's note, check-in reminder, Ania's latest feedback and messages
+- Workout logger: tick off each set with the weight and reps actually done
+- Weekly check-in: weight, measurements, energy, sleep, hunger, how well they stuck to the plan, front, side and back photos (private)
+- Progress: weight chart, then-and-now photos, measurement changes, personal bests
+- Live chat with Ania
+
+**Ania**
+- Today: check-ins to review, unread chats, today's workouts, clients who haven't logged in 5+ days, new clients
+- Clients: search, active or paused, full profile with progress, workouts, check-ins, private notes, WhatsApp link
+- Workout builder: exercises with sets, reps, load, rest and cues; start from any earlier workout; client is messaged automatically
+- Check-in review with photos and change since last week; feedback goes to the client
+- Messages inbox and live chat
+- Settings: invite link (copy or WhatsApp), change join code, sign out
+
+## One-time setup
+
+1. Create a free project at https://supabase.com (pick the region closest to Ania).
+2. In **SQL Editor**, paste `supabase/schema.sql`, change `ania@example.com` to Ania's real email and `ANIA2027` to the join code you want, then **Run**.
+3. In **Authentication › URL Configuration**, set **Site URL** to `https://ppathak18.github.io/train-with-ania/` and add the same address under **Redirect URLs**.
+4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
+5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
+
+The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
+
+## Coming next
+
+Stage 2: diet plans, food log, water, steps and habits. Stage 3: payments and renewals, session booking, challenges.
+
+## Tech
+
+Plain HTML, CSS and JavaScript modules (no build step), Supabase for logins, database, photo storage and live chat, hosted on GitHub Pages.
