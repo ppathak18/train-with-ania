@@ -1,4 +1,5 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, longDate } from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, longDate, ring, insightRows, art, emptyState } from './ui.js';
+import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
@@ -51,96 +52,143 @@ async function lastActivity() {
 // ── Today ──
 async function today() {
   const t = todayISO();
-  const [people, act, toReview, todays, unread] = await Promise.all([
-    clientList(), lastActivity(),
-    q(sb.from('checkins').select('id, client_id, created_at, weight_kg').is('reviewed_at', null).order('created_at')),
-    q(sb.from('workouts').select('id, client_id, title, completed_at').eq('scheduled_on', t)),
-    q(sb.from('messages').select('client_id').neq('sender_id', meId()).is('read_at', null)),
-  ]);
-  const name = Object.fromEntries(people.map((p) => [p.id, p]));
-  const active = people.filter((p) => p.status === 'active');
-  const quiet = active.filter((p) => p.onboarded_at && daysAgo(act[p.id] || p.onboarded_at) >= 5);
-  const fresh = active.filter((p) => !p.onboarded_at);
-  const unreadBy = [...new Set(unread.map((m) => m.client_id))];
+  const data = await loadData();
+  const stats = data.people.map((p) => computeClient(p, data));
+  const active = stats.filter((s) => s.p.status === 'active');
+  const scored = active.filter((s) => s.score != null);
+  const avg = scored.length ? Math.round(scored.reduce((a, s) => a + s.score, 0) / scored.length) : null;
+  const band = { on: scored.filter((s) => s.score >= 80).length, watch: scored.filter((s) => s.score >= 50 && s.score < 80).length, risk: scored.filter((s) => s.score < 50).length };
+  const ws0 = weekStart(t);
+  const doneThis = data.workouts.filter((w) => w.completed_at && w.completed_at.slice(0, 10) >= ws0).length;
+  const doneLast = data.workouts.filter((w) => w.completed_at && w.completed_at.slice(0, 10) >= addDays(ws0, -7) && w.completed_at.slice(0, 10) < ws0).length;
+  const plannedThis = data.workouts.filter((w) => w.scheduled_on >= ws0 && w.scheduled_on <= addDays(ws0, 6)).length;
+  const delta = doneThis - doneLast;
+  const todays = data.workouts.filter((w) => w.scheduled_on === t);
+  const ins = coachInsights(stats);
+  const name = Object.fromEntries(data.people.map((p) => [p.id, p]));
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  let showAll = false;
 
-  mount(html`<div class="page">
+  const draw = () => mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
-      <div><div class="kicker">${longDate()}</div><h1>Today</h1></div>
+      <div><div class="kicker">${longDate()}</div><h1>${hello}, ${(state.profile.full_name || 'Ania').split(' ')[0]}</h1></div>
       <a href="#/coach/settings" aria-label="Settings" style="margin-bottom:2px">${avatar(state.profile.full_name || 'Ania', meId(), 44)}</a>
     </div>
-    <div style="display:flex;gap:10px">
-      <a class="stat" href="#/coach/clients" style="text-decoration:none;color:inherit"><b>${active.length}</b><span class="xs">Active clients</span></a>
-      <div class="stat"><b>${toReview.length}</b><span class="xs">Check-ins to review</span></div>
-      <a class="stat" href="#/coach/messages" style="text-decoration:none;color:inherit"><b>${unreadBy.length}</b><span class="xs">Unread chats</span></a>
+
+    <section class="hero" aria-label="Your coaching this week">
+      <div style="display:flex;align-items:center;gap:18px">
+        ${ring(avg == null ? 0 : avg / 100, { size: 96, stroke: 10, color: '#FF7A3D', track: 'rgba(255,255,255,.14)', label: avg == null ? 'No score yet' : `Average client score ${avg} out of 100`, inner: `<b style="font-size:26px;color:#fff">${avg ?? '–'}</b><br><span style="font-size:11px;color:#D9CFC9">avg score</span>` })}
+        <div class="grow" style="display:flex;flex-direction:column;gap:4px">
+          <div class="lab">This week</div>
+          <div class="big" style="font-size:24px;line-height:30px">${doneThis} workout${doneThis === 1 ? '' : 's'} done</div>
+          <div class="dim">${plannedThis ? `of ${plannedThis} planned · ` : ''}<span style="color:${delta >= 0 ? '#8BE3A5' : '#FF9AA8'};font-weight:600">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}</span> vs last week</div>
+        </div>
+      </div>
+      ${scored.length ? html`<div style="margin-top:16px;display:flex;flex-direction:column;gap:8px">
+        <div class="band" style="background:rgba(255,255,255,.12)" role="img" aria-label="${band.on} on track, ${band.watch} to watch, ${band.risk} at risk">
+          <span style="width:${(band.on / scored.length) * 100}%;background:#5CC47E"></span><span style="width:${(band.watch / scored.length) * 100}%;background:#FFB020"></span><span style="width:${(band.risk / scored.length) * 100}%;background:#FF5C72"></span></div>
+        <div class="legend" style="color:#D9CFC9"><span><i style="background:#5CC47E"></i>${band.on} on track</span><span><i style="background:#FFB020"></i>${band.watch} watch</span><span><i style="background:#FF5C72"></i>${band.risk} at risk</span></div>
+      </div>` : ''}
+    </section>
+
+    <div class="kpis">
+      <a class="kpi" href="#/coach/clients"><b>${active.length}</b><span class="xs">Active clients</span></a>
+      <div class="kpi"><b>${stats.reduce((a, s) => a + s.pendingCheckins.length, 0)}</b><span class="xs">Check-ins to review</span></div>
+      <a class="kpi" href="#/coach/messages"><b>${badge}</b><span class="xs">Unread messages</span></a>
     </div>
 
-    ${toReview.length ? html`<div><h2 class="sh">Check-ins to review</h2><div class="card">${toReview.map((c) => html`
-      <a class="row" href="#/coach/checkin/${c.id}">${avatar(name[c.client_id]?.full_name, c.client_id)}<div class="grow"><div class="t">${name[c.client_id]?.full_name || 'Client'}</div><div class="s">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div></div>${chev()}</a>`)}</div></div>` : ''}
+    <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">${icon.sparkle({ size: 14, stroke: '#6E6E73' })}Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
+      ${ins.length ? html`${insightRows(showAll ? ins : ins.slice(0, 6), { showWho: true })}
+        ${ins.length > 6 ? html`<button class="link" data-act="more" style="display:block;margin:6px auto 0">${showAll ? 'Show fewer' : `Show all ${ins.length}`}</button>` : ''}`
+      : emptyState('empty-all-caught-up', 'All caught up', 'Nothing needs you right now. Nice.')}
+    </div>
 
-    ${unreadBy.length ? html`<div><h2 class="sh">Waiting for your reply</h2><div class="card">${unreadBy.map((id) => html`
-      <a class="row" href="#/coach/chat/${id}">${avatar(name[id]?.full_name, id)}<div class="grow t">${name[id]?.full_name || 'Client'}</div><span class="pill acc">New</span></a>`)}</div></div>` : ''}
-
-    <div><h2 class="sh">Workouts today · ${todays.length}</h2>
+    <div><h2 class="sh">Training today · ${todays.length}</h2>
       ${todays.length ? html`<div class="card">${todays.map((w) => html`
-        <a class="row" href="#/coach/workout/${w.id}">${avatar(name[w.client_id]?.full_name, w.client_id, 36)}<div class="grow"><div class="t">${name[w.client_id]?.full_name || 'Client'}</div><div class="s">${w.title}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : ''}</a>`)}</div>`
+        <a class="row" href="#/coach/workout/${w.id}">${avatar(name[w.client_id]?.full_name, w.client_id, 36)}<div class="grow"><div class="t">${name[w.client_id]?.full_name || 'Client'}</div><div class="s">${w.title}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : html`<span class="pill acc">Planned</span>`}</a>`)}</div>`
       : html`<div class="card pad s">Nothing scheduled for today.</div>`}</div>
 
-    ${quiet.length ? html`<div><h2 class="sh">Needs a nudge</h2><div class="card">${quiet.map((p) => html`
-      <a class="row" href="#/coach/chat/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div class="t">${p.full_name}</div><div class="s" style="color:var(--danger)">Last logged ${ago(act[p.id])}</div></div>${chev()}</a>`)}</div></div>` : ''}
-
-    ${fresh.length ? html`<div><h2 class="sh">Joined, form not filled yet</h2><div class="card">${fresh.map((p) => html`
-      <div class="row">${avatar(p.full_name, p.id)}<div class="grow"><div class="t">${p.full_name || p.email}</div><div class="s">${p.email}</div></div></div>`)}</div></div>` : ''}
-
-    ${people.length ? '' : html`<div class="note">No clients yet. Open <a href="#/coach/settings" style="color:inherit;font-weight:600">Settings</a> to share your invite link.</div>`}
-  </div>${bar('today')}`);
+    ${data.people.length ? '' : html`<div class="hero hero-ember" style="display:flex;flex-direction:column;align-items:flex-start">${art('empty-no-clients', 110)}<div class="big" style="font-size:22px">Invite your first client</div><div class="dim" style="color:#FFE3D3;margin:4px 0 12px">Share your link on WhatsApp. They join in a minute.</div><a class="btn" href="#/coach/settings" style="background:#fff;color:var(--accent)">Get invite link</a></div>`}
+  </div>${bar('today')}`, { more() { showAll = !showAll; draw(); } });
+  draw();
 }
+
+const allDoneArt = () => raw(`<svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" style="flex:none"><circle cx="28" cy="28" r="26" fill="#E6F4EA"/><path d="M17 29l7 7 15-16" stroke="#1B7F3B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+
+const scoreRing = (s, size = 44) => {
+  const b = scoreBand(s.score);
+  return ring(s.score == null ? 0 : s.score / 100, { size, stroke: size > 60 ? 9 : 5, color: b.color, track: b.soft, label: s.score == null ? 'New client, no score yet' : `Score ${s.score}, ${b.label}`, inner: `<b style="font-size:${size > 60 ? 26 : 14}px;color:${b.color}">${s.score ?? '·'}</b>` });
+};
 
 // ── Clients ──
 async function clients() {
-  const [people, act] = await Promise.all([clientList(), lastActivity()]);
-  let filter = 'active', text = '';
+  const data = await loadData();
+  const stats = data.people.map((p) => computeClient(p, data));
+  let filter = 'active', text = '', sort = 'attention';
   const draw = () => {
-    const list = people.filter((p) => (filter === 'all' || p.status === filter) && (!text || (p.full_name + ' ' + p.email).toLowerCase().includes(text)));
-    document.getElementById('list').innerHTML = list.length ? String(html`<div class="card">${list.map((p) => html`
-      <a class="row" href="#/coach/client/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div class="t">${p.full_name || p.email}</div>
-      <div class="s" ${act[p.id] && daysAgo(act[p.id]) < 5 ? '' : raw('style="color:var(--danger)"')}>${p.onboarded_at ? 'Last logged ' + ago(act[p.id]) : 'Hasn’t filled in the form yet'}</div></div>${chev()}</a>`)}</div>`)
-      : String(html`<p class="empty">No clients here.</p>`);
+    let list = stats.filter((s) => (filter === 'all' || s.p.status === filter) && (!text || (s.p.full_name + ' ' + s.p.email).toLowerCase().includes(text)));
+    list = sort === 'attention' ? list.sort((a, b) => (a.score ?? 101) - (b.score ?? 101)) : list.sort((a, b) => (a.p.full_name || '').localeCompare(b.p.full_name || ''));
+    document.getElementById('list').innerHTML = list.length ? String(html`<div class="card">${list.map((s) => { const b = scoreBand(s.score); return html`
+      <a class="row" href="#/coach/client/${s.p.id}">${avatar(s.p.full_name, s.p.id)}<div class="grow"><div class="t">${s.p.full_name || s.p.email}</div>
+      <div class="s">${!s.p.onboarded_at ? 'Hasn’t filled in the form yet' : `${s.weekDone}/${s.weekPlanned} this week · active ${s.idle == null ? 'not yet' : s.idle === 0 ? 'today' : s.idle + 'd ago'}`}</div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px">${scoreRing(s, 40)}<span style="font-size:10px;font-weight:700;color:${b.color}">${b.label}</span></div></a>`; })}</div>`)
+      : String(emptyState('empty-no-clients', 'No clients here', 'Invite someone from Settings.'));
   };
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px"><h1>Clients</h1>
-      <a href="#/coach/settings" class="btn primary" style="width:auto;height:40px;font-size:15px">Invite</a></div>
+      <a href="#/coach/settings" class="chip" style="background:var(--accent);color:#fff;height:38px">${icon.plus({ size: 16, stroke: '#fff' })}&nbsp;Invite</a></div>
     <input class="in" type="search" placeholder="Search clients" aria-label="Search clients" id="search" style="background:#E3E3E8;border:0">
-    <div class="seg" role="radiogroup" aria-label="Show">${[['active', 'Active'], ['paused', 'Paused'], ['all', 'All · ' + people.length]].map(([v, l]) => html`
+    <div class="seg" role="radiogroup" aria-label="Show">${[['active', 'Active'], ['paused', 'Paused'], ['all', 'All · ' + stats.length]].map(([v, l]) => html`
       <label><input type="radio" name="f" value="${v}" data-change="filter" ${v === 'active' ? 'checked' : ''}><span>${l}</span></label>`)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
+      <span class="xs">Score = workouts done, sets logged, check-ins and activity over 2 weeks</span>
+      <select class="chip" data-change="sort" aria-label="Sort clients" style="background:#E3E3E8;color:#000"><option value="attention">Needs attention</option><option value="name">Name</option></select>
+    </div>
     <div id="list"></div>
-  </div>${bar('clients')}`, { filter(el) { filter = el.value; draw(); } });
+  </div>${bar('clients')}`, { filter(el) { filter = el.value; draw(); }, sort(el) { sort = el.value; draw(); } });
   document.getElementById('search').addEventListener('input', (e) => { text = e.target.value.toLowerCase().trim(); draw(); });
   draw();
 }
 
 // ── One client ──
 async function clientPage(id) {
-  const p = await q(sb.from('profiles').select('*').eq('id', id).single());
-  const [ws, cis, blocks] = await Promise.all([
-    q(sb.from('workouts').select('id, title, scheduled_on, completed_at').eq('client_id', id).order('scheduled_on', { ascending: false }).limit(20)),
-    q(sb.from('checkins').select('id, created_at, weight_kg, reviewed_at').eq('client_id', id).order('created_at', { ascending: false }).limit(10)),
-    progressBlocks(id, p.start_weight_kg),
-  ]);
+  const all = await loadData();
+  const p = all.people.find((x) => x.id === id) || await q(sb.from('profiles').select('*').eq('id', id).single());
+  const data = { ...all, workouts: all.workouts.filter((w) => w.client_id === id), logs: all.logs.filter((l) => l.client_id === id), checkins: all.checkins.filter((c) => c.client_id === id), msgs: all.msgs.filter((m) => m.client_id === id) };
+  const s = computeClient(p, data);
+  const b = scoreBand(s.score);
+  const ins = coachInsights([s]);
+  const blocks = await progressBlocks(p, data);
+  const ws = [...data.workouts].sort((a, b2) => b2.scheduled_on.localeCompare(a.scheduled_on)).slice(0, 20);
+  const cis = data.checkins.slice(0, 10);
   const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
   const wa = p.phone ? 'https://wa.me/' + p.phone.replace(/[^\d]/g, '') : null;
   mount(html`<div class="page notabs">
     ${back('#/coach/clients', 'Clients')}
     <div style="display:flex;align-items:center;gap:14px;padding:0 4px">${avatar(p.full_name, p.id, 64)}
-      <div class="grow"><h1 class="sm">${p.full_name || p.email}</h1><div class="s">${p.status === 'active' ? 'Active' : p.status === 'paused' ? 'Paused' : 'Archived'} · joined ${fmtDay(p.created_at)}</div></div></div>
+      <div class="grow"><h1 class="sm">${p.full_name || p.email}</h1><div class="s">${p.goal || 'No goal yet'}</div></div></div>
     <div class="btns">
-      <a class="btn ghost" href="#/coach/chat/${p.id}">Message</a>
-      <a class="btn primary" href="#/coach/client/${p.id}/new">New workout</a>
+      <a class="btn ghost" href="#/coach/chat/${p.id}">${icon.chat({ size: 18 })} Message</a>
+      <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18, stroke: '#fff' })} Workout</a>
     </div>
+
+    <section class="card pad" style="display:flex;flex-direction:column;gap:14px" aria-label="Score">
+      <div style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
+        <div class="grow"><div class="t" style="font-weight:700;color:${b.color}">${b.label}</div>
+        <div class="s">${s.score == null ? 'A score appears after their first planned week.' : 'Last 2 weeks. Tap the advice below to act.'}</div></div></div>
+      ${s.parts.map((x) => html`<div style="display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center">
+        <span class="xs" style="font-weight:600">${x.label}</span>
+        <div class="band"><span style="width:${x.v == null ? 0 : Math.round(x.v * 100)}%;background:${x.v == null ? '#D1D1D6' : x.v >= 0.8 ? '#1B7F3B' : x.v >= 0.5 ? '#E08A00' : '#C4001A'}"></span></div>
+        <span class="xs">${x.detail}</span></div>`)}
+    </section>
+
+    ${ins.length ? html`<div><h2 class="sh">Advice</h2>${insightRows(ins)}</div>` : ''}
     ${blocks}
     <div><h2 class="sh">Workouts</h2>${ws.length ? html`<div class="card">${ws.map((w) => html`
-      <a class="row" href="#/coach/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < todayISO() ? html`<span class="pill bad">Missed</span>` : ''}${chev()}</a>`)}</div>` : html`<div class="card pad s">No workouts yet.</div>`}</div>
+      <a class="row" href="#/coach/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < todayISO() ? html`<span class="pill bad">Missed</span>` : html`<span class="pill acc">Planned</span>`}${chev()}</a>`)}</div>` : html`<div class="card pad s">No workouts yet.</div>`}</div>
     ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`
-      <a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${c.weight_kg ? c.weight_kg + ' kg' : ''}</div></div>${c.reviewed_at ? '' : html`<span class="pill acc">To review</span>`}${chev()}</a>`)}</div></div>` : ''}
+      <a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${c.weight_kg ? c.weight_kg + ' kg' : ''}${c.adherence ? ` · plan ${c.adherence}/5` : ''}</div></div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : html`<span class="pill acc">To review</span>`}${chev()}</a>`)}</div></div>` : ''}
     <div><h2 class="sh">About</h2><div class="card">${info.map(([k, v]) => html`<div class="row" style="align-items:flex-start"><div class="s" style="width:104px;flex:none">${k}</div><div class="grow t" style="font-size:15px;line-height:20px;white-space:pre-wrap">${v}</div></div>`)}
       ${wa ? html`<a class="row" href="${wa}" target="_blank" rel="noopener"><div class="grow t" style="color:var(--accent)">Open WhatsApp</div></a>` : ''}</div></div>
     <form data-form="notes"><h2 class="sh">Your private notes</h2>
@@ -277,7 +325,7 @@ async function inbox() {
   mount(html`<div class="page"><h1 style="padding:0 4px">Messages</h1>
     ${sorted.length ? html`<div class="card">${sorted.map((p) => { const m = latest[p.id]; return html`
       <a class="row" href="#/coach/chat/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t" style="${unread[p.id] ? 'font-weight:600' : ''}">${p.full_name || p.email}</span>${m ? html`<span class="xs">${fmtDay(m.created_at)}</span>` : ''}</div>
-      <div class="s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m ? (m.sender_id === meId() ? 'You: ' : '') + m.body : 'No messages yet'}</div></div>${unread[p.id] ? html`<span class="pill acc">${unread[p.id]}</span>` : ''}</a>`; })}</div>` : html`<p class="empty">Messages with clients will show here.</p>`}
+      <div class="s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m ? (m.sender_id === meId() ? 'You: ' : '') + m.body : 'No messages yet'}</div></div>${unread[p.id] ? html`<span class="pill acc">${unread[p.id]}</span>` : ''}</a>`; })}</div>` : emptyState('empty-no-messages', 'No messages yet', 'Chats with your clients will show here.')}
   </div>${bar('messages')}`);
 }
 

@@ -1,0 +1,144 @@
+// Turns raw logs into scores and "do this next" insights, for Ania and for each client.
+import { sb, q } from './state.js';
+import { todayISO, addDays, daysAgo } from './ui.js';
+
+export const weekStart = (iso = todayISO()) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
+const dayOf = (ts) => new Date(ts).toLocaleDateString('en-CA');
+const maxTs = (...xs) => xs.filter(Boolean).sort().pop() || null;
+const first = (name) => (name || 'Client').split(' ')[0];
+
+// Load everything needed for insights. clientId limits it to one client (the client app uses this too).
+export async function loadData(clientId) {
+  const since = addDays(todayISO(), -120);
+  const recent = addDays(todayISO(), -35);
+  const own = (b, col = 'client_id') => (clientId ? b.eq(col, clientId) : b);
+  const [people, workouts, items, logs, checkins, msgs] = await Promise.all([
+    clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')),
+    q(own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21)))),
+    q(own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id')),
+    q(own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00').order('done_at', { ascending: false }).limit(8000))),
+    q(own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, coach_reply, adherence, energy, sleep').order('created_at', { ascending: false }).limit(2000))),
+    q(own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body').gte('created_at', recent + 'T00:00:00').order('created_at', { ascending: false }).limit(4000))),
+  ]);
+  return { people, workouts, items, logs, checkins, msgs };
+}
+
+// Volume (kg × reps) between two dates, inclusive.
+const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_at); return d >= from && d <= to; })
+  .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
+
+export function computeClient(p, data) {
+  const t = todayISO(), from14 = addDays(t, -13), ws0 = weekStart(t);
+  const ws = data.workouts.filter((w) => w.client_id === p.id);
+  const logs = data.logs.filter((l) => l.client_id === p.id);
+  const cis = data.checkins.filter((c) => c.client_id === p.id);
+  const msgs = data.msgs.filter((m) => m.client_id === p.id);
+
+  // Adherence parts (last 14 days)
+  const due = ws.filter((w) => w.scheduled_on >= from14 && w.scheduled_on <= t);
+  const done = due.filter((w) => w.completed_at);
+  const dueIds = new Set(due.map((w) => w.id));
+  const plannedSets = data.items.filter((i) => dueIds.has(i.workout_id)).reduce((a, i) => a + i.sets, 0);
+  const loggedSets = logs.filter((l) => dueIds.has(l.workout_id)).length;
+  const lastCi = cis[0];
+  const ciAge = lastCi ? daysAgo(lastCi.created_at) : null;
+  const lastFromClient = msgs.find((m) => m.sender_id === p.id);
+  const lastActive = maxTs(logs[0]?.done_at, lastFromClient?.created_at, lastCi?.created_at, ws.map((w) => w.completed_at).filter(Boolean).sort().pop());
+  const idle = lastActive ? daysAgo(lastActive) : null;
+  const parts = [
+    { key: 'workouts', label: 'Workouts done', w: 0.5, v: due.length ? done.length / due.length : null, detail: due.length ? `${done.length} of ${due.length}` : 'none planned' },
+    { key: 'sets', label: 'Sets logged', w: 0.2, v: plannedSets ? Math.min(1, loggedSets / plannedSets) : null, detail: plannedSets ? `${loggedSets} of ${plannedSets}` : '–' },
+    { key: 'checkin', label: 'Weekly check-in', w: 0.2, v: ciAge == null ? 0 : ciAge <= 8 ? 1 : ciAge <= 14 ? 0.5 : 0, detail: ciAge == null ? 'never' : ciAge === 0 ? 'today' : `${ciAge} days ago` },
+    { key: 'active', label: 'Active lately', w: 0.1, v: idle == null ? 0 : idle <= 3 ? 1 : idle <= 7 ? 0.5 : 0, detail: idle == null ? 'not yet' : idle === 0 ? 'today' : `${idle} days ago` },
+  ];
+  const counted = parts.filter((x) => x.v != null);
+  const wsum = counted.reduce((a, x) => a + x.w, 0);
+  const isNew = !p.onboarded_at || daysAgo(p.created_at) < 4 && !ws.length;
+  const score = isNew || !wsum || !due.length && !lastCi ? null : Math.round((100 * counted.reduce((a, x) => a + x.w * x.v, 0)) / wsum);
+
+  // This week
+  const thisWeek = ws.filter((w) => w.scheduled_on >= ws0 && w.scheduled_on <= addDays(ws0, 6));
+  const weekDone = ws.filter((w) => w.completed_at && dayOf(w.completed_at) >= ws0).length;
+  const weekPlanned = Math.max(thisWeek.length, weekDone);
+
+  // Streak: weeks in a row with at least one finished workout
+  const doneWeeks = new Set(ws.filter((w) => w.completed_at).map((w) => weekStart(dayOf(w.completed_at))));
+  let streak = 0, wk = doneWeeks.has(ws0) ? ws0 : addDays(ws0, -7);
+  while (doneWeeks.has(wk)) { streak++; wk = addDays(wk, -7); }
+
+  // Volume this week vs last week
+  const volNow = volume(logs, ws0, t), volPrev = volume(logs, addDays(ws0, -7), addDays(ws0, -1));
+
+  // New personal bests in the last 7 days
+  const cut = addDays(t, -6), best = {}, recentBest = {};
+  for (const l of logs) {
+    const ex = l.workout_items?.exercise, kg = Number(l.kg);
+    if (!ex || !kg) continue;
+    const bucket = dayOf(l.done_at) >= cut ? recentBest : best;
+    if (!bucket[ex] || kg > bucket[ex].kg) bucket[ex] = { kg, reps: l.reps, at: l.done_at };
+  }
+  const pbs = Object.entries(recentBest).filter(([ex, r]) => best[ex] && r.kg > best[ex].kg)
+    .map(([exercise, r]) => ({ exercise, kg: r.kg, reps: r.reps, gain: +(r.kg - best[exercise].kg).toFixed(1) }));
+
+  // Weight
+  const weights = cis.filter((c) => c.weight_kg != null).map((c) => ({ kg: Number(c.weight_kg), at: c.created_at }));
+  const startW = p.start_weight_kg != null ? Number(p.start_weight_kg) : weights[weights.length - 1]?.kg;
+  const nowW = weights[0]?.kg;
+  const sinceStart = nowW != null && startW != null ? +(nowW - startW).toFixed(1) : null;
+  const last3 = weights.slice(0, 3).map((w) => w.kg);
+  const plateau = last3.length === 3 && Math.max(...last3) - Math.min(...last3) < 0.4;
+
+  const upcoming = ws.filter((w) => !w.completed_at && w.scheduled_on >= t && w.scheduled_on <= addDays(t, 7));
+  const missed = ws.filter((w) => !w.completed_at && w.scheduled_on < t && w.scheduled_on >= addDays(t, -7));
+  const pendingCheckins = cis.filter((c) => !c.reviewed_at);
+  const unanswered = msgs[0] && msgs[0].sender_id === p.id ? msgs[0] : null;
+
+  return { p, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, plateau,
+    upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
+}
+
+export const scoreBand = (s) => s == null ? { label: 'New', color: '#6E6E73', soft: '#EFEFF4' }
+  : s >= 80 ? { label: 'On track', color: '#1B7F3B', soft: '#E6F4EA' }
+  : s >= 50 ? { label: 'Watch', color: '#9A5200', soft: '#FFF1D6' }
+  : { label: 'At risk', color: '#C4001A', soft: '#FDE7EA' };
+
+const chat = (id, text) => `#/coach/chat/${id}?text=${encodeURIComponent(text)}`;
+
+// Insights for Ania: what to do next, most urgent first.
+export function coachInsights(stats) {
+  const out = [];
+  for (const s of stats) {
+    const { p } = s, n = first(p.full_name);
+    if (p.status !== 'active') continue;
+    if (!p.onboarded_at) {
+      if (daysAgo(p.created_at) >= 2) out.push({ rank: 5, tone: 'plan', icon: 'clip', who: p, title: `${n} hasn’t filled in the welcome form`, detail: `Joined ${daysAgo(p.created_at)} days ago`, action: { label: 'Remind', href: chat(p.id, `Hi ${n}! Welcome aboard. When you get a minute, please fill in the short form in the app so I can plan your training.`) } });
+      continue;
+    }
+    for (const c of s.pendingCheckins) {
+      const age = daysAgo(c.created_at);
+      out.push({ rank: age >= 2 ? 1 : 3, tone: 'plan', icon: 'clip', who: p, title: `Review ${n}’s check-in`, detail: age ? `Waiting ${age} day${age > 1 ? 's' : ''}` : 'Sent today', action: { label: 'Review', href: `#/coach/checkin/${c.id}` } });
+    }
+    if (s.unanswered && daysAgo(s.unanswered.created_at) >= 0) out.push({ rank: 2, tone: 'plan', icon: 'chat', who: p, title: `${n} is waiting for a reply`, detail: `“${s.unanswered.body.slice(0, 60)}${s.unanswered.body.length > 60 ? '…' : ''}”`, action: { label: 'Reply', href: `#/coach/chat/${p.id}` } });
+    if (s.idle != null && s.idle >= 5) out.push({ rank: 1, tone: 'risk', icon: 'bell', who: p, title: `${n} has gone quiet`, detail: `Nothing logged for ${s.idle} days`, action: { label: 'Nudge', href: chat(p.id, `Hey ${n}, missing you! How are things going? Even a 20-minute session this week keeps the momentum going. Want me to make it easier?`) } });
+    else if (s.score != null && s.score < 50) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is falling behind`, detail: `Score ${s.score} · ${s.parts[0].detail} workouts in 2 weeks`, action: { label: 'Check in', href: chat(p.id, `Hi ${n}, I noticed the last two weeks have been tough to fit in. What’s getting in the way? Let’s adjust the plan together.`) } });
+    if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, detail: 'Nothing scheduled for the next 7 days', action: { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
+    for (const pb of s.pbs.slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${pb.kg} kg (+${pb.gain} kg)`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${pb.kg} kg! That’s ${pb.gain} kg more than before. So proud of you 💪`) } });
+    if (s.plateau) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: 'About the same for 3 check-ins', action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });
+    if (s.lastCi?.adherence && s.lastCi.adherence <= 2 && daysAgo(s.lastCi.created_at) <= 7) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is struggling with the plan`, detail: `Rated sticking to the plan ${s.lastCi.adherence} of 5`, action: { label: 'Talk', href: chat(p.id, `Thanks for being honest in your check-in, ${n}. Let’s make the plan fit your week better. What was hardest?`) } });
+    if (s.streak >= 4 && s.streak % 4 === 0 && s.weekDone > 0) out.push({ rank: 5, tone: 'win', icon: 'flame', who: p, title: `${n} is on a ${s.streak}-week streak`, detail: 'Trained every week', action: { label: 'Celebrate', href: chat(p.id, `${s.streak} weeks in a row, ${n}! That consistency is what changes everything.`) } });
+  }
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
+// Insights for a client about themselves.
+export function clientInsights(s) {
+  const out = [];
+  const left = s.weekPlanned - s.weekDone;
+  if (s.missed.length) out.push({ tone: 'risk', icon: 'today', title: `You missed ${s.missed[0].title}`, detail: 'It’s not too late: do it today', action: { label: 'Start', href: `#/me/workout/${s.missed[0].id}` } });
+  if (s.ciAge == null || s.ciAge >= 7) out.push({ tone: 'plan', icon: 'clip', title: 'Your weekly check-in is due', detail: 'Weight, measurements and photos · 3 min', action: { label: 'Check in', href: '#/me/checkin' } });
+  for (const pb of s.pbs.slice(0, 2)) out.push({ tone: 'win', icon: 'trophy', title: `New best: ${pb.exercise}`, detail: `${pb.kg} kg, ${pb.gain} kg more than before`, action: { label: 'See progress', href: '#/me/progress' } });
+  if (s.volPrev && s.volNow > s.volPrev) out.push({ tone: 'win', icon: 'trend', title: `You’ve lifted ${Math.round(((s.volNow - s.volPrev) / s.volPrev) * 100)}% more than last week`, detail: `${Math.round(s.volNow).toLocaleString()} kg moved so far`, action: { label: 'Progress', href: '#/me/progress' } });
+  if (s.sinceStart != null && s.sinceStart !== 0 && s.nowW != null) out.push({ tone: 'win', icon: 'scale', title: `${s.sinceStart < 0 ? 'Down' : 'Up'} ${Math.abs(s.sinceStart)} kg since you started`, detail: `From ${s.startW} kg to ${s.nowW} kg`, action: { label: 'Progress', href: '#/me/progress' } });
+  if (left === 1) out.push({ tone: 'plan', icon: 'flame', title: 'One more workout to complete your week', detail: s.streak ? `Keep your ${s.streak}-week streak going` : 'Start a streak this week' });
+  return out;
+}

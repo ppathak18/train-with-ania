@@ -7,8 +7,8 @@ import * as coach from './coach.js';
 
 function welcome() {
   mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 72px)">
-    <div style="width:72px;height:72px;border-radius:22px;background:var(--accent);display:flex;align-items:center;justify-content:center">
-      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/></svg></div>
+    <div style="display:flex;align-items:center;justify-content:space-between"><img src="icon-192.png" width="72" height="72" alt="" style="border-radius:20px">
+      <img src="assets/art/welcome-train-with-ania.webp" width="150" height="150" alt="" style="margin:-20px -8px -30px 0"></div>
     <div><h1 style="font-size:40px;line-height:46px">Train with Ania</h1>
     <p class="t" style="margin:8px 0 0;color:#3C3C43">Your workouts, check-ins and coach, in one place.</p></div>
     <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">

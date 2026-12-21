@@ -4,6 +4,7 @@ import { sb, state, q } from './state.js';
 // One chat thread per client. Used by both the client and Ania.
 export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '' }) {
   const meId = state.profile.id;
+  const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
   const msgs = await q(sb.from('messages').select('*').eq('client_id', clientId).order('created_at').limit(300));
 
   const bubble = (m, prev) => {
@@ -18,10 +19,10 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       <div class="grow"><h1 style="font-size:17px;line-height:22px;font-weight:600">${title}</h1>${subtitle ? html`<div class="xs">${subtitle}</div>` : ''}</div>
     </div>
     <div class="chat" id="thread" aria-live="polite">
-      ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<p class="empty" id="empty">No messages yet. Say hello!</p>`}
+      ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<div id="empty" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 0"><img src="assets/art/empty-no-messages.webp" width="150" height="150" alt=""><p class="s">No messages yet. Say hello!</p></div>`}
     </div>
     <form data-form="send" class="composer glass">
-      <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title}" id="box"></textarea>
+      <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title}" id="box">${prefill}</textarea>
       <button class="send" type="submit" aria-label="Send">${icon.up()}</button>
     </form>`, {
     async send(f) {
@@ -53,6 +54,7 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
   window.scrollTo(0, document.body.scrollHeight);
 
   const box = document.getElementById('box');
+  if (prefill) { box.style.height = Math.min(box.scrollHeight, 120) + 'px'; box.focus(); }
   box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 120) + 'px'; });
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); box.form.requestSubmit(); } });
 

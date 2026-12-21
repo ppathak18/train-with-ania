@@ -23,6 +23,13 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 - Messages inbox and live chat
 - Settings: invite link (copy or WhatsApp), change join code, sign out
 
+## Insights and engagement
+
+- **Client score (0–100)** for every client: workouts done, sets logged, weekly check-in and recent activity over the last 2 weeks, shown as On track, Watch or At risk.
+- **"Do these next" for Ania:** who has gone quiet, who is waiting for a reply, check-ins to review, clients with no workout planned, new personal bests, flat weight, low plan adherence. Each has a one-tap action, often with a ready-written message.
+- **Clients:** this-week ring, streaks, kg lifted vs last week, "For you" tips, last-time numbers in the workout, rest timer, screen stays awake, finish screen with stats and PBs, 12 achievement badges.
+- Artwork (exercise pictures, badges, empty and success screens, pose guide, app icon) comes from the Train with Ania Studio design pack in `assets/`.
+
 ## One-time setup
 
 1. Create a free project at https://supabase.com (pick the region closest to Ania).
