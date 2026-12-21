@@ -163,6 +163,13 @@ end $$;
 create trigger guard_checkin before update on public.checkins
   for each row execute function public.guard_checkin();
 
+-- ───────────── API access (row level security below decides which rows) ─────────────
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on function public.is_coach() to authenticated;
+revoke all on public.settings from anon;
+
 -- ───────────── Row level security ─────────────
 
 alter table public.settings enable row level security;
