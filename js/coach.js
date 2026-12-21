@@ -162,7 +162,7 @@ async function clientPage(id) {
   const blocks = await progressBlocks(p, data);
   const ws = [...data.workouts].sort((a, b2) => b2.scheduled_on.localeCompare(a.scheduled_on)).slice(0, 20);
   const cis = data.checkins.slice(0, 10);
-  const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
+  const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Experience', p.experience], ['Trains', p.train_where], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
   const wa = p.phone ? 'https://wa.me/' + p.phone.replace(/[^\d]/g, '') : null;
   mount(html`<div class="page notabs">
     ${back('#/coach/clients', 'Clients')}

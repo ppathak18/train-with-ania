@@ -2,6 +2,7 @@ import { html, mount, loading, toast, formData, num, back, icons8Credit } from '
 import { sb, state, configured, go, q, loadProfile } from './state.js';
 import * as client from './client.js';
 import * as coach from './coach.js';
+import { onboarding } from './onboarding.js';
 
 // ── auth & profile screens ──
 
@@ -165,7 +166,7 @@ async function route() {
       if (parts[0] !== 'coach') return go('#/coach');
       return await coach.route(parts.slice(1));
     }
-    if (!p.onboarded_at) return profileForm(true);
+    if (!p.onboarded_at) return onboarding();
     if (parts[0] !== 'me') return go('#/me');
     if (parts[1] === 'profile') return profileForm(false);
     return await client.route(parts.slice(1));

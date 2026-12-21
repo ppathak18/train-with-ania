@@ -26,6 +26,8 @@ create table public.profiles (
   diet_pref text,
   injuries text,
   training_days text,
+  experience text,
+  train_where text,
   onboarded_at timestamptz,
   coach_notes text,
   created_at timestamptz not null default now()
