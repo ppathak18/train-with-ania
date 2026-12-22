@@ -152,8 +152,12 @@ b,strong{font-weight:600}
 
 /* ── Sign in ── */
 .welcome{padding:0 0 32px;gap:0;min-height:100dvh}
-.welcome .shot{min-height:min(48dvh,410px);display:flex;flex-direction:column;justify-content:flex-end;padding:calc(env(safe-area-inset-top) + 24px) 20px 26px;
-  background:linear-gradient(0deg,var(--paper) 2%,rgba(0,5,4,.38) 50%,rgba(0,5,4,.02) 100%),url(../assets/strength.webp) 76% 0/cover no-repeat,#22333B;background-blend-mode:normal,luminosity,normal}
+.welcome .shot{position:relative;overflow:hidden;min-height:max(122vw,390px);display:flex;flex-direction:column;justify-content:flex-end;padding:calc(env(safe-area-inset-top) + 24px) 20px 26px}
+.welcome .shot>*{position:relative}
+.welcome .shot::before{content:"";position:absolute;top:0;left:-7.5%;width:114%;aspect-ratio:1000/770;
+  background:radial-gradient(38% 40% at 0 100%,var(--paper) 62%,transparent),radial-gradient(25% 44% at 100% 100%,var(--paper) 62%,transparent),url(../assets/ania.webp) 0 0/100% 100% no-repeat;
+  -webkit-mask-image:linear-gradient(#000 62%,transparent 99%);mask-image:linear-gradient(#000 62%,transparent 99%)}
+@media (min-width:481px){.welcome .shot{min-height:530px}.welcome .shot::before{left:0;width:100%}.welcome h1 br{display:none}}
 .welcome h1{font-size:clamp(44px,14.6vw,64px);line-height:.98;letter-spacing:-.05em}
 .welcome h1 span{color:rgba(255,255,255,.66)}
 .welcome .shot p{margin:14px 0 0;font-size:17px;line-height:24px;color:var(--muted);max-width:30ch}

@@ -10,7 +10,7 @@ import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, toggle
 
 function welcome() {
   mount(html`<div class="page notabs welcome">
-    <div class="shot"><h1>Train<br><span>with Ania</span></h1><p>Your workouts, check-ins and coach, in one place.</p></div>
+    <div class="shot"><h1>Train <br><span>with Ania</span></h1><p>Your workouts, check-ins and coach, in one place.</p></div>
     <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
       ${pwField('Password')}
