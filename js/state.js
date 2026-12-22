@@ -1,6 +1,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.47.10';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
+// Email links land here with their result in the address. Read it before Supabase clears it.
+const fromLink = new URLSearchParams(location.hash.slice(1));
+export const link = {
+  recovery: fromLink.get('type') === 'recovery' && fromLink.has('access_token'),
+  failed: fromLink.has('error') || fromLink.has('error_code'),
+};
+
 export const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
@@ -14,6 +21,21 @@ export async function q(promise) {
   const { data, error } = await promise;
   if (error) throw error;
   return data;
+}
+
+// The database returns at most 1000 rows at a time, so read long lists page by page.
+// make() must build a fresh query with a fixed order each time.
+const PAGE = 1000;
+export async function qAll(make) {
+  const page = (n) => q(make().range(n * PAGE, (n + 1) * PAGE - 1));
+  const rows = await page(0);
+  let last = rows.length, n = 1;
+  while (last === PAGE) {
+    const more = await Promise.all([0, 1, 2, 3].map((i) => page(n + i)));
+    for (const m of more) { rows.push(...m); last = m.length; if (last < PAGE) break; }
+    n += 4;
+  }
+  return rows;
 }
 
 export async function loadProfile() {

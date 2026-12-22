@@ -5,7 +5,8 @@ import { sb, state, q } from './state.js';
 export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '' }) {
   const meId = state.profile.id;
   const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
-  const msgs = await q(sb.from('messages').select('*').eq('client_id', clientId).order('created_at').limit(300));
+  const msgs = await q(sb.from('messages').select('*').eq('client_id', clientId).order('created_at', { ascending: false }).limit(300));
+  msgs.reverse(); // newest 300, oldest first
 
   const bubble = (m, prev, fresh = false) => {
     const day = fmtDay(m.created_at);

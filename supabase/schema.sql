@@ -29,8 +29,14 @@ create table public.profiles (
   experience text,
   train_where text,
   onboarded_at timestamptz,
-  coach_notes text,
   created_at timestamptz not null default now()
+);
+
+-- Ania's private notes about a client. Only the coach can read this table.
+create table public.client_notes (
+  client_id uuid primary key references public.profiles(id) on delete cascade,
+  notes text not null default '',
+  updated_at timestamptz not null default now()
 );
 
 create table public.workouts (
@@ -137,14 +143,14 @@ end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Clients may edit their own profile, but not their role, status or Ania's notes.
+-- Clients may edit their own profile, but not their role, status or email.
+-- (No signed-in user means the SQL editor, which may change anything.)
 create or replace function public.guard_profile() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not is_coach() then
+  if auth.uid() is not null and not is_coach() then
     new.role := old.role;
     new.status := old.status;
-    new.coach_notes := old.coach_notes;
     new.email := old.email;
   end if;
   return new;
@@ -152,30 +158,57 @@ end $$;
 create trigger guard_profile before update on public.profiles
   for each row execute function public.guard_profile();
 
--- Clients may only mark their own check-in fields; the reply is Ania's.
+-- The reply and "reviewed" on a check-in are Ania's.
 create or replace function public.guard_checkin() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not is_coach() then
-    new.coach_reply := old.coach_reply;
-    new.reviewed_at := old.reviewed_at;
+  if auth.uid() is not null and not is_coach() then
+    if tg_op = 'INSERT' then
+      new.coach_reply := null;
+      new.reviewed_at := null;
+      new.created_at := now();
+    else
+      new.coach_reply := old.coach_reply;
+      new.reviewed_at := old.reviewed_at;
+      new.created_at := old.created_at;
+    end if;
   end if;
   return new;
 end $$;
-create trigger guard_checkin before update on public.checkins
+create trigger guard_checkin before insert or update on public.checkins
   for each row execute function public.guard_checkin();
+
+-- A client can only mark their own workout as finished.
+create or replace function public.guard_workout() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare finished timestamptz := new.completed_at;
+begin
+  if auth.uid() is not null and not is_coach() then
+    new := old;
+    new.completed_at := finished;
+  end if;
+  return new;
+end $$;
+create trigger guard_workout before update on public.workouts
+  for each row execute function public.guard_workout();
 
 -- ───────────── API access (row level security below decides which rows) ─────────────
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+-- Messages can't be rewritten or re-attributed: only "read" can change.
+revoke insert, update, delete on public.messages from authenticated;
+grant insert (client_id, sender_id, body) on public.messages to authenticated;
+grant update (read_at) on public.messages to authenticated;
 grant execute on function public.is_coach() to authenticated;
 revoke all on public.settings from anon;
+revoke all on public.client_notes from anon;
 
 -- ───────────── Row level security ─────────────
 
 alter table public.settings enable row level security;
 alter table public.profiles enable row level security;
+alter table public.client_notes enable row level security;
 alter table public.workouts enable row level security;
 alter table public.workout_items enable row level security;
 alter table public.set_logs enable row level security;
@@ -189,6 +222,8 @@ create policy "see own profile or coach sees all" on public.profiles for select
   using (id = auth.uid() or is_coach() or role = 'coach');
 create policy "update own profile or coach" on public.profiles for update
   using (id = auth.uid() or is_coach());
+
+create policy "only the coach" on public.client_notes for all using (is_coach()) with check (is_coach());
 
 create policy "client sees own workouts" on public.workouts for select using (client_id = auth.uid() or is_coach());
 create policy "coach writes workouts" on public.workouts for insert with check (is_coach());
@@ -212,7 +247,8 @@ create policy "client fixes own, coach replies" on public.checkins for update us
 create policy "see own thread" on public.messages for select using (client_id = auth.uid() or is_coach());
 create policy "send in own thread" on public.messages for insert with check (
   sender_id = auth.uid() and (client_id = auth.uid() or is_coach()));
-create policy "mark read" on public.messages for update using (client_id = auth.uid() or is_coach());
+create policy "mark read" on public.messages for update
+  using (sender_id <> auth.uid() and (client_id = auth.uid() or is_coach()));
 
 -- ───────────── Photos (private bucket) ─────────────
 

@@ -1,5 +1,5 @@
-import { html, mount, loading, toast, formData, num, back, icons8Credit } from './ui.js';
-import { sb, state, configured, go, q, loadProfile } from './state.js';
+import { html, mount, loading, toast, formData, num, waNumber, back, icons8Credit } from './ui.js';
+import { sb, state, link, configured, go, q, loadProfile } from './state.js';
 import * as client from './client.js';
 import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
@@ -15,7 +15,7 @@ function welcome() {
     <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
       <label class="field"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>
-      <p class="err" id="err" role="alert"></p>
+      <p class="err" id="err" role="alert">${link.failed ? 'That email link has expired or was already used. Try signing in, or tap Forgot password for a new link.' : ''}</p>
       <button class="btn primary" type="submit">Sign in</button>
       <button class="link" type="button" data-act="forgot" style="align-self:center">Forgot password?</button>
     </form>
@@ -33,7 +33,7 @@ function welcome() {
       const email = el.form.email.value.trim();
       const err = el.form.querySelector('#err');
       if (!email) { err.textContent = 'Type your email above first.'; return; }
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#/new-password' });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); // no #page here: the app opens the new-password screen itself
       err.textContent = '';
       toast(error ? error.message : 'Check your email for a reset link.');
     },
@@ -84,7 +84,14 @@ function signup() {
   });
 }
 
-function newPassword() {
+async function newPassword() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    link.recovery = false;
+    return mount(html`<div class="page notabs" style="padding-top:100px"><h1 class="sm">This link has expired</h1>
+      <p class="t" style="margin:0">Go to sign in, type your email and tap “Forgot password?” to get a new one.</p>
+      <a class="btn primary" href="#/">Go to sign in</a></div>`);
+  }
   mount(html`<div class="page notabs" style="padding-top:100px">
     <h1 class="sm">Choose a new password</h1>
     <form data-form="save" class="card pad" style="display:flex;flex-direction:column;gap:14px">
@@ -95,7 +102,7 @@ function newPassword() {
     async save(f) {
       const { error } = await sb.auth.updateUser({ password: formData(f).password });
       if (error) { f.querySelector('#err').textContent = error.message; return; }
-      toast('Password saved'); go('#/');
+      link.recovery = false; toast('Password saved'); go('#/');
     },
   });
 }
@@ -110,7 +117,7 @@ export function profileForm(first) {
     <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
       <div class="card pad" style="display:flex;flex-direction:column;gap:14px">
         <label class="field"><span>Name</span><input class="in" name="full_name" value="${p.full_name}" required></label>
-        <label class="field"><span>Phone (for WhatsApp)</span><input class="in" name="phone" type="tel" value="${p.phone || ''}"></label>
+        <label class="field"><span>Phone with country code, like +31 (for WhatsApp)</span><input class="in" name="phone" type="tel" value="${p.phone || ''}"></label>
         <label class="field"><span>Your main goal</span><textarea class="in" name="goal" required placeholder="For example: lose 6 kg by June, or my first pull-up">${p.goal || ''}</textarea></label>
         <div class="grid2">
           <label class="field"><span>Height (cm)</span><input class="in" name="height_cm" inputmode="decimal" value="${p.height_cm ?? ''}"></label>
@@ -126,11 +133,16 @@ export function profileForm(first) {
       ${first ? '' : html`<button class="btn danger" type="button" data-act="signout">Sign out</button>`}
     </form></div>`, {
     async save(f) {
-      const d = formData(f);
+      const d = formData(f), err = f.querySelector('#err');
+      const h = num(d.height_cm), w = num(d.start_weight_kg);
+      err.textContent = d.phone.trim() && !waNumber(d.phone) ? 'Start your phone number with the country code, for example +31 6 1234 5678.'
+        : h !== null && !(h >= 100 && h <= 250) ? 'Height looks off: enter it in cm, for example 170.'
+        : w !== null && !(w >= 25 && w <= 350) ? 'Weight looks off: enter it in kg, for example 65.' : '';
+      if (err.textContent) return;
       try {
         state.profile = await q(sb.from('profiles').update({
           full_name: d.full_name.trim(), phone: d.phone.trim() || null, goal: d.goal.trim(),
-          height_cm: num(d.height_cm), start_weight_kg: num(d.start_weight_kg), diet_pref: d.diet_pref,
+          height_cm: h, start_weight_kg: w, diet_pref: d.diet_pref,
           injuries: d.injuries.trim() || null, training_days: d.training_days.trim() || null,
           onboarded_at: p.onboarded_at || new Date().toISOString(),
         }).eq('id', p.id).select().single());
@@ -157,6 +169,7 @@ async function route() {
   if (!configured) return notConfigured();
   const [path] = location.hash.replace(/^#/, '').split('?');
   const parts = path.split('/').filter(Boolean);
+  if (link.recovery && parts[0] !== 'new-password') { await sb.auth.getSession(); return go('#/new-password'); }
   if (parts[0] === 'new-password') return newPassword();
   if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } }
   const p = state.profile;

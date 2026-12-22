@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, art, exerciseImage, emptyState , icon3d} from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, art, exerciseImage, emptyState , icon3d} from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
 import { loadData, computeClient, clientInsights, weekStart } from './insights.js';
@@ -174,8 +174,10 @@ async function workout(id) {
         job = q(sb.from('set_logs').delete().eq('id', ex.id));
         undo = () => { logs.push(ex); show(true); };
       } else {
+        const kgIn = num(document.getElementById(`kg-${item}-${n}`).value), repsIn = num(document.getElementById(`r-${item}-${n}`).value);
+        if (Number.isNaN(kgIn) || Number.isNaN(repsIn)) { el.disabled = false; toast('Use numbers only for kg and reps, for example 40 and 8.'); return; }
         const row = { item_id: item, workout_id: w.id, client_id: me().id, set_no: n,
-          kg: num(document.getElementById(`kg-${item}-${n}`).value), reps: num(document.getElementById(`r-${item}-${n}`).value) };
+          kg: kgIn, reps: repsIn };
         const temp = { ...row, done_at: new Date().toISOString() };
         logs.push(temp); show(true);
         if (logs.length < total) startRest(Number(el.dataset.rest)); else stopRest();
@@ -287,6 +289,11 @@ async function checkin() {
     },
     async send(f) {
       const d = formData(f), btn = f.querySelector('button[type=submit]'), err = f.querySelector('#err');
+      const body = {};
+      for (const [k, label, lo, hi, eg] of [['weight_kg', 'Weight', 25, 350, '62.5'], ['waist_cm', 'Waist', 30, 250, '80'], ['hips_cm', 'Hips', 30, 250, '98'], ['chest_cm', 'Chest', 30, 250, '92']]) {
+        body[k] = num(d[k]);
+        if (body[k] === null ? k === 'weight_kg' : !(body[k] >= lo && body[k] <= hi)) { err.textContent = `${label} looks off: enter a number, for example ${eg}.`; f[k].focus(); return; }
+      }
       btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
       try {
         const paths = {};
@@ -297,7 +304,7 @@ async function checkin() {
           paths['photo_' + k] = path;
         }
         await q(sb.from('checkins').insert({
-          client_id: me().id, weight_kg: num(d.weight_kg), waist_cm: num(d.waist_cm), hips_cm: num(d.hips_cm), chest_cm: num(d.chest_cm),
+          client_id: me().id, ...body,
           energy: +d.energy, sleep: +d.sleep, hunger: +d.hunger, adherence: +d.adherence, notes: d.notes.trim() || null, ...paths,
         }));
         mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
@@ -381,7 +388,7 @@ async function progress() {
 function achievements(s, data) {
   const done = data.workouts.filter((w) => w.completed_at);
   const hours = done.map((w) => new Date(w.completed_at).getHours());
-  const days = done.map((w) => w.completed_at.slice(0, 10)).sort();
+  const days = done.map((w) => dayOf(w.completed_at)).sort();
   const comeback = days.some((d, i) => i && (new Date(d) - new Date(days[i - 1])) / 86400000 >= 14);
   const list = [
     ['badge-first-workout', 'First workout', done.length >= 1],

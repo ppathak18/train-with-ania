@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, longDate, ring, insightRows, art, emptyState, icon3d, icons8Credit } from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, art, emptyState, icon3d, icons8Credit } from './ui.js';
 import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
@@ -59,8 +59,8 @@ async function today() {
   const avg = scored.length ? Math.round(scored.reduce((a, s) => a + s.score, 0) / scored.length) : null;
   const band = { on: scored.filter((s) => s.score >= 80).length, watch: scored.filter((s) => s.score >= 50 && s.score < 80).length, risk: scored.filter((s) => s.score < 50).length };
   const ws0 = weekStart(t);
-  const doneThis = data.workouts.filter((w) => w.completed_at && w.completed_at.slice(0, 10) >= ws0).length;
-  const doneLast = data.workouts.filter((w) => w.completed_at && w.completed_at.slice(0, 10) >= addDays(ws0, -7) && w.completed_at.slice(0, 10) < ws0).length;
+  const doneThis = data.workouts.filter((w) => w.completed_at && dayOf(w.completed_at) >= ws0).length;
+  const doneLast = data.workouts.filter((w) => w.completed_at && dayOf(w.completed_at) >= addDays(ws0, -7) && dayOf(w.completed_at) < ws0).length;
   const plannedThis = data.workouts.filter((w) => w.scheduled_on >= ws0 && w.scheduled_on <= addDays(ws0, 6)).length;
   const delta = doneThis - doneLast;
   const todays = data.workouts.filter((w) => w.scheduled_on === t);
@@ -159,11 +159,11 @@ async function clientPage(id) {
   const s = computeClient(p, data);
   const b = scoreBand(s.score);
   const ins = coachInsights([s]);
-  const blocks = await progressBlocks(p, data);
+  const [blocks, saved] = await Promise.all([progressBlocks(p, data), q(sb.from('client_notes').select('notes').eq('client_id', id).limit(1))]);
   const ws = [...data.workouts].sort((a, b2) => b2.scheduled_on.localeCompare(a.scheduled_on)).slice(0, 20);
   const cis = data.checkins.slice(0, 10);
   const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Experience', p.experience], ['Trains', p.train_where], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
-  const wa = p.phone ? 'https://wa.me/' + p.phone.replace(/[^\d]/g, '') : null;
+  const wa = waNumber(p.phone) ? 'https://wa.me/' + waNumber(p.phone) : null;
   mount(html`<div class="page notabs">
     ${back('#/coach/clients', 'Clients')}
     <div style="display:flex;align-items:center;gap:14px;padding:0 4px">${avatar(p.full_name, p.id, 64)}
@@ -190,13 +190,13 @@ async function clientPage(id) {
     ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`
       <a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${c.weight_kg ? c.weight_kg + ' kg' : ''}${c.adherence ? ` · plan ${c.adherence}/5` : ''}</div></div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : html`<span class="pill acc">To review</span>`}${chev()}</a>`)}</div></div>` : ''}
     <div><h2 class="sh">About</h2><div class="card">${info.map(([k, v]) => html`<div class="row" style="align-items:flex-start"><div class="s" style="width:104px;flex:none">${k}</div><div class="grow t" style="font-size:15px;line-height:20px;white-space:pre-wrap">${v}</div></div>`)}
-      ${wa ? html`<a class="row" href="${wa}" target="_blank" rel="noopener"><div class="grow t" style="color:var(--accent)">Open WhatsApp</div></a>` : ''}</div></div>
+      ${wa ? html`<a class="row" href="${wa}" target="_blank" rel="noopener"><div class="grow t" style="color:var(--accent)">Open WhatsApp</div></a>` : p.phone ? html`<div class="row s">To open WhatsApp from here, ask for the number with its country code, like +31.</div>` : ''}</div></div>
     <form data-form="notes"><h2 class="sh">Your private notes</h2>
-      <textarea class="in" name="coach_notes" style="min-height:110px" placeholder="Only you see these">${p.coach_notes || ''}</textarea>
+      <textarea class="in" name="coach_notes" style="min-height:110px" aria-label="Your private notes" placeholder="Only you see these">${saved[0]?.notes || ''}</textarea>
       <button class="btn ghost" type="submit" style="margin-top:10px">Save notes</button></form>
     <button class="btn danger" data-act="status">${p.status === 'active' ? 'Pause this client' : 'Make active again'}</button>
   </div>`, {
-    async notes(f) { await q(sb.from('profiles').update({ coach_notes: formData(f).coach_notes }).eq('id', id)); toast('Notes saved'); },
+    async notes(f) { await q(sb.from('client_notes').upsert({ client_id: id, notes: formData(f).coach_notes, updated_at: new Date().toISOString() })); toast('Notes saved'); },
     async status() { await q(sb.from('profiles').update({ status: p.status === 'active' ? 'paused' : 'active' }).eq('id', id)); go('#/coach/client/' + id); },
   });
 }

@@ -1,7 +1,7 @@
 // Client onboarding: one question per screen, Typeform style.
 // Keyboard: Enter continues (Shift+Enter for a new line), letters pick options, Esc goes back.
 // Answers are kept on this device until the last step, so a reload carries on where it left off.
-import { html, raw, mount, onLeave, toast, num, art, confetti, icon3d } from './ui.js';
+import { html, raw, mount, waNumber, onLeave, toast, num, art, confetti, icon3d } from './ui.js';
 import { sb, state, go, q } from './state.js';
 
 const LETTERS = 'ABCDEFGHIJ';
@@ -24,7 +24,7 @@ const steps = [
   { id: 'diet_pref', type: 'choice', q: 'How do you eat?', options: [['Vegetarian', 'sparkle'], ['Eggetarian', 'sparkle'], ['Non-vegetarian', 'sparkle'], ['Vegan', 'sparkle']] },
   { id: 'has_injury', type: 'choice', q: 'Any injuries, pain or health conditions Ania should know about?', options: [['No, all good', 'trophy'], ['Yes', 'bell']] },
   { id: 'injuries', type: 'textarea', q: 'What should Ania work around?', sub: 'For example: “left knee hurts on deep squats”, or a condition your doctor mentioned.', ph: 'Type your answer here…', required: true, when: (a) => a.has_injury === 'Yes' },
-  { id: 'phone', type: 'text', q: 'Last one: your phone number, for WhatsApp?', sub: 'Optional. Ania uses it only for quick check-ins.', ph: '+31 6 1234 5678', input: 'tel', auto: 'tel', optional: true },
+  { id: 'phone', type: 'text', q: 'Last one: your phone number, for WhatsApp?', sub: 'Optional. Start with your country code, like +31. Ania uses it only for quick check-ins.', ph: '+31 6 1234 5678', input: 'tel', auto: 'tel', optional: true },
   { id: 'review', type: 'review' },
 ];
 
@@ -171,6 +171,7 @@ function collect(s) {
     const v = f.v.value.trim();
     if (s.required && !v) return 'Please fill this in';
     if (s.id === 'full_name' && v.length < 2) return 'Please enter your name';
+    if (s.id === 'phone' && v && !waNumber(v)) return 'Start with your country code, for example +31 6 1234 5678';
     answers[s.id] = v;
   }
   if (s.type === 'choice' && !answers[s.id]) return 'Please pick an option';

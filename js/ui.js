@@ -62,7 +62,8 @@ export function mount(view, handlers = {}, { keep = false } = {}) {
   // Tell the browser tab and screen readers which page this is.
   const h1 = root.querySelector('h1');
   if (h1) {
-    document.title = `${h1.textContent.trim()} · Train with Ania`;
+    const name = h1.textContent.trim();
+    document.title = name === 'Train with Ania' ? name : `${name} · Train with Ania`;
     if (shownHash != null && shownHash !== location.hash) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     shownHash = location.hash;
   }
@@ -108,7 +109,17 @@ toasts.className = 'toasts'; toasts.setAttribute('role', 'status');
 document.body.appendChild(toasts);
 
 export const formData = (f) => Object.fromEntries(new FormData(f).entries());
-export const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
+// Reads "62,5" and "62.5 kg". Empty gives null; anything unreadable gives NaN, so forms can say so.
+export const num = (v) => {
+  const s = String(v ?? '').trim().replace(',', '.');
+  return s === '' ? null : parseFloat(/^\d*\.?\d+\s*[a-z]*\.?$/i.test(s) ? s : 'x');
+};
+// WhatsApp needs the full number with country code. Returns its digits, or null if the code is missing.
+export const waNumber = (phone) => {
+  const s = String(phone || '').trim().replace(/\(0\)/, '').replace(/^00/, '+');
+  const digits = s.replace(/\D/g, '');
+  return s.startsWith('+') && /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+};
 
 // ── icons (stroke SVG) ──
 const svg = (d, { size = 24, stroke = 'currentColor', w = 2, fill = 'none' } = {}) =>
@@ -159,9 +170,11 @@ export function avatar(name, id = '', size = 40) {
 // ── dates ──
 export const todayISO = () => new Date().toLocaleDateString('en-CA');
 export const addDays = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toLocaleDateString('en-CA'); };
+// The day on this phone: timestamps are stored in UTC, plain dates stay as they are.
+export const dayOf = (v) => (String(v).length > 10 ? new Date(v).toLocaleDateString('en-CA') : String(v));
 export const fmtDay = (iso) => {
   if (!iso) return '';
-  const d = String(iso).slice(0, 10);
+  const d = dayOf(iso);
   if (d === todayISO()) return 'Today';
   if (d === addDays(todayISO(), 1)) return 'Tomorrow';
   if (d === addDays(todayISO(), -1)) return 'Yesterday';
