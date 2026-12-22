@@ -41,7 +41,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
 
-If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes). Run them before pushing the matching app version.
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 

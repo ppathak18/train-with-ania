@@ -54,6 +54,17 @@ create table public.workouts (
 );
 create index on public.workouts (client_id, scheduled_on);
 
+-- Ania's exercise library: how to do it, and a video link.
+create table public.exercises (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (name = trim(name) and length(name) between 1 and 80),
+  area text check (length(area) <= 30),
+  how text check (length(how) <= 1000),
+  video_url text check (video_url ~ '^https://[^[:space:]]+$' and length(video_url) <= 500),
+  created_at timestamptz not null default now()
+);
+create unique index exercises_name on public.exercises (lower(name));
+
 create table public.workout_items (
   id uuid primary key default gen_random_uuid(),
   workout_id uuid not null references public.workouts(id) on delete cascade,
@@ -63,9 +74,11 @@ create table public.workout_items (
   reps text not null default '10',
   load text,
   rest_s int default 90,
-  cue text
+  cue text,
+  exercise_id uuid references public.exercises(id) on delete set null
 );
 create index on public.workout_items (workout_id, position);
+create index workout_items_exercise on public.workout_items (exercise_id);
 
 create table public.set_logs (
   id uuid primary key default gen_random_uuid(),
@@ -227,6 +240,27 @@ end $$;
 create trigger guard_workout before update on public.workouts
   for each row execute function public.guard_workout();
 
+-- Items are linked to the library by name, so a video reaches every workout that uses the exercise.
+create or replace function public.link_item() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.exercise_id := (select e.id from exercises e where lower(e.name) = lower(trim(new.exercise)));
+  return new;
+end $$;
+create trigger link_item before insert or update of exercise on public.workout_items
+  for each row execute function public.link_item();
+
+-- Adding an exercise links workouts already made; renaming it renames it there too, so "last time" keeps working.
+create or replace function public.link_exercise() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update workout_items set exercise = new.name
+    where (exercise_id = new.id and exercise <> new.name) or (exercise_id is null and lower(trim(exercise)) = lower(new.name));
+  return null;
+end $$;
+create trigger link_exercise after insert or update of name on public.exercises
+  for each row execute function public.link_exercise();
+
 -- ───────────── API access (row level security below decides which rows) ─────────────
 
 grant usage on schema public to anon, authenticated;
@@ -238,6 +272,7 @@ grant update (read_at) on public.messages to authenticated;
 grant execute on function public.is_coach() to authenticated;
 revoke all on public.settings from anon;
 revoke all on public.client_notes from anon;
+revoke all on public.exercises from anon;
 
 -- ───────────── Row level security ─────────────
 
@@ -245,6 +280,7 @@ alter table public.settings enable row level security;
 alter table public.profiles enable row level security;
 alter table public.client_notes enable row level security;
 alter table public.workouts enable row level security;
+alter table public.exercises enable row level security;
 alter table public.workout_items enable row level security;
 alter table public.set_logs enable row level security;
 alter table public.checkins enable row level security;
@@ -268,6 +304,10 @@ create policy "coach deletes workouts" on public.workouts for delete using (is_c
 create policy "see items of visible workouts" on public.workout_items for select
   using (is_coach() or exists (select 1 from workouts w where w.id = workout_id and w.client_id = auth.uid()));
 create policy "coach writes items" on public.workout_items for all using (is_coach()) with check (is_coach());
+
+create policy "members see the library" on public.exercises for select
+  using (is_coach() or exists (select 1 from profiles p where p.id = auth.uid()));
+create policy "coach writes the library" on public.exercises for all using (is_coach()) with check (is_coach());
 
 create policy "see own logs" on public.set_logs for select using (client_id = auth.uid() or is_coach());
 create policy "client logs own sets" on public.set_logs for insert with check (

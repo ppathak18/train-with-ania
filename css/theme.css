@@ -236,3 +236,34 @@ label.chip:focus-within{outline:2px solid #fff;outline-offset:2px}
 .photocol{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .photocol .photo{width:100%}
 .picbtns .chip,.photocol .chip{background:rgba(255,255,255,.12);color:#fff}
+
+/* iPhone Safari: the date box sizes itself, buttons default to blue text, and the menu floats above the keyboard */
+input[type=date].in{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date].in::-webkit-date-and-time-value{text-align:left;margin:0;line-height:50px}
+button.chip{color:#fff}
+.stage .kpi{padding-left:12px;padding-right:6px}
+.stage .kpi b{font-size:clamp(20px,6.2vw,28px)}
+@media (hover:none){body:has(.in:not(select):focus,textarea:focus) .tabs{display:none}}
+
+/* Exercise library and the sheets that open over a page */
+dialog.sheet{position:fixed;box-shadow:0 90px 0 #15191B;inset:auto 0 0;margin:0 auto;width:100%;max-width:560px;max-height:min(88dvh,820px);border:1px solid var(--edge);border-bottom:0;border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 20px);background:#15191B;color:var(--ink);overflow:auto;overscroll-behavior:contain}
+dialog.sheet[open]{display:flex;flex-direction:column;gap:14px;animation:sheet .26s cubic-bezier(.22,1,.36,1)}
+dialog.sheet::backdrop{background:rgba(0,0,0,.66)}
+@keyframes sheet{from{transform:translateY(40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){dialog.sheet[open]{animation:none}}
+.sheethead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheethead h2{outline:none;margin:0;font-size:22px;line-height:27px;font-weight:500;letter-spacing:-.03em;min-width:0;overflow-wrap:anywhere}
+.sheethead .chip,.howto{background:rgba(255,255,255,.12);height:44px;border-radius:22px;padding:0 16px}
+.howto{margin-top:10px;gap:8px}
+.video{position:relative;aspect-ratio:16/9;flex:none;border-radius:16px;overflow:hidden;background:#000}
+.video.tall{aspect-ratio:9/16;max-height:56dvh;align-self:center}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.how{margin:0;font-size:16px;line-height:23px;white-space:pre-line;overflow-wrap:anywhere}
+.picklist{overflow:auto;flex:1 1 auto;min-height:120px;overscroll-behavior:contain}
+.picklist .row{cursor:pointer}
+.picklist .t,.picklist .s{display:block}
+.picklist input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--accent-text)}
+dialog.sheet .btn,dialog.sheet .in{flex:none}
+.inlib{margin-left:40px}
+.inlib:empty{display:none}
+.ic-wrap{display:flex;flex:none}

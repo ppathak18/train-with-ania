@@ -5,6 +5,7 @@ import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
 import { signout } from './main.js';
 import { pictureCard, pictureHandlers } from './account.js';
+import { libraryRoute, loadLibrary, pickExercises, same } from './library.js';
 
 let badge = 0;
 const tabs = () => [
@@ -37,6 +38,7 @@ export async function route(parts) {
     seePeople([p]);
     return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages' });
   }
+  if (a === 'library') return libraryRoute(parts.slice(1));
   if (a === 'settings') return settings();
   go('#/coach');
 }
@@ -205,18 +207,21 @@ async function builder(clientId, editId) {
   if (old) clientId = old.client_id;
   const logs = old ? await q(sb.from('set_logs').select('item_id, set_no').eq('workout_id', editId)) : [];
   const logged = (itemId) => Math.max(0, ...logs.filter((l) => l.item_id === itemId).map((l) => l.set_no));
-  const [p, recent] = await Promise.all([
+  const [p, lib, recent] = await Promise.all([
     q(sb.from('profiles').select('full_name').eq('id', clientId).single()),
+    loadLibrary(),
     old ? [] : q(sb.from('workouts').select('id, title, client_id, scheduled_on, profiles(full_name)').order('created_at', { ascending: false }).limit(30)),
   ]);
+  const inLib = (name) => { const x = lib.find((e) => same(e.name, name)); return !x ? '' : x.video_url ? 'From your library, with video' : 'From your library, no video yet'; };
   const blank = () => ({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' });
   const from = (w, keepId) => w.workout_items.sort((x, y) => x.position - y.position).map(({ id, exercise, sets, reps, load, rest_s, cue }) => ({ ...(keepId ? { id } : {}), exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
   let items = old ? from(old, true) : [blank()];
   const name1 = (p.full_name || '').split(' ')[0] || 'client';
   const itemRow = (it, i) => html`<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;gap:10px;align-items:center"><span class="av" style="width:28px;height:28px;font-size:13px">${i + 1}</span>
-      <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" required>
+      <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" list="lib" data-change="named" autocomplete="off" required>
       <button type="button" class="tick" data-act="remove" data-i="${i}" aria-label="Remove exercise ${i + 1}" style="color:var(--muted)">${icon.trash({ size: 20 })}</button></div>
+    <div class="xs inlib" id="lib-${i}">${inLib(it.exercise)}</div>
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
       <label class="field"><span>Sets</span><input class="in" data-i="${i}" data-k="sets" inputmode="numeric" value="${it.sets}"></label>
       <label class="field"><span>Reps</span><input class="in" data-i="${i}" data-k="reps" value="${it.reps}"></label>
@@ -240,11 +245,21 @@ async function builder(clientId, editId) {
         <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" placeholder="Focus for today, how it should feel">${old?.note || ''}</textarea></label>
       </div>
       <div id="items" style="display:flex;flex-direction:column;gap:12px"></div>
+      <datalist id="lib">${lib.map((x) => html`<option value="${x.name}"></option>`)}</datalist>
+      <button type="button" class="btn ghost" data-act="pick">${icon.dumbbell({ size: 20 })} Choose from library</button>
       <button type="button" class="btn ghost" data-act="add" style="border:1px dashed var(--edge-strong)">${icon.plus({ size: 18 })} Add exercise</button>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">${old ? `Save and tell ${name1}` : 'Save and send to client'}</button>
     </form></div>`, {
     add() { read(); items.push(blank()); drawItems(); document.getElementById('items').lastElementChild.classList.add('add-in'); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
+    named(el) { document.getElementById('lib-' + el.dataset.i).textContent = inLib(el.value); },
+    pick() {
+      pickExercises(lib, (names) => {
+        read(); items = items.filter((it) => it.id || it.exercise.trim());
+        items.push(...names.map((exercise) => ({ ...blank(), exercise }))); drawItems();
+        document.querySelector(`[data-i="${items.length - names.length}"][data-k=sets]`).scrollIntoView({ block: 'center' });
+      });
+    },
     remove(el) {
       read();
       const it = items[+el.dataset.i];
@@ -358,6 +373,7 @@ async function settings() {
   const s = (await q(sb.from('settings').select('*').limit(1)))[0];
   const link = () => `${location.origin}${location.pathname}#/signup?code=${encodeURIComponent(s.join_code)}`;
   mount(html`<div class="page"><h1 style="padding:0 4px">Settings</h1>
+    <div class="card"><a class="row" href="#/coach/library"><span class="ic-wrap">${icon.dumbbell()}</span><div class="grow"><div class="t">Exercise library</div><div class="s">Your exercises and how-to videos</div></div>${chev()}</a></div>
     <div><h2 class="sh">Invite clients</h2><div class="card pad" style="display:flex;flex-direction:column;gap:12px">
       <p class="s" style="margin:0">Send this link to a new client. It fills in your join code for them.</p>
       <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--fill)">${link()}</div>

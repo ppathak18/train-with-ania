@@ -7,7 +7,7 @@ import { removePicture } from './account.js';
 const OWNER = { name: '', address: '', email: '' };
 // Change this when the notice changes in a way people must agree to again.
 export const NOTICE_VERSION = '2026-12';
-const UPDATED = '22 December 2026';
+const UPDATED = '23 December 2026';
 
 const me = () => state.profile;
 export const needsConsent = (p) => p.role === 'client' && (!p.consent_health_at || p.consent_version !== NOTICE_VERSION);
@@ -26,7 +26,8 @@ const sections = () => [
   ['Who can see it', html`<p>You and Ania. Other clients never can. Whoever looks after the app for Ania can also reach the data when they need to fix a problem.</p>
     <p>These companies help run the app:</p><ul>
     <li><b>Supabase</b> stores the data and photos in the EU (Ireland) and sends sign-in emails.</li>
-    <li><b>GitHub</b> and <b>esm.sh</b> deliver the app’s files to your phone. They see technical details such as your internet address, not your coaching data.</li></ul>
+    <li><b>GitHub</b> and <b>esm.sh</b> deliver the app’s files to your phone. They see technical details such as your internet address, not your coaching data.</li>
+    <li><b>YouTube</b> or <b>Vimeo</b> play Ania’s exercise videos. They are contacted only when you tap to watch one, and then see technical details such as your internet address. Their own privacy terms apply.</li></ul>
     <p>Some of these companies are based outside the EU or use suppliers there. If you and Ania also chat on WhatsApp, WhatsApp’s own privacy terms apply.</p>`],
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>

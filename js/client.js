@@ -1,5 +1,6 @@
 import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark } from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
+import { howButton, showHow } from './library.js';
 import { chatView } from './chat.js';
 import { loadData, computeClient, clientInsights, weekStart } from './insights.js';
 
@@ -98,7 +99,7 @@ async function allWorkouts() {
 // ── Workout logger ──
 const firstNum = (s) => { const m = String(s ?? '').match(/[\d.,]+/); return m ? m[0].replace(',', '.') : ''; };
 async function workout(id) {
-  const w = await q(sb.from('workouts').select('*, workout_items(*)').eq('id', id).single());
+  const w = await q(sb.from('workouts').select('*, workout_items(*, exercises(name, how, video_url))').eq('id', id).single());
   const items = w.workout_items.sort((a, b) => a.position - b.position);
   const names = [...new Set(items.map((i) => i.exercise))];
   const [logs, prev] = await Promise.all([
@@ -135,7 +136,8 @@ async function workout(id) {
         <div class="grow"><div class="t" style="font-weight:500">${it.exercise}</div>
         <div class="s">${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}${it.rest_s ? ` · rest ${it.rest_s} s` : ''}</div>
         ${it.cue ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
-        ${lt ? html`<div class="xs" style="margin-top:4px">Last time: ${lt.sets.map((x) => `${x.kg ?? '–'}×${x.reps ?? '–'}`).join(', ')}</div>` : ''}</div></div>
+        ${lt ? html`<div class="xs" style="margin-top:4px">Last time: ${lt.sets.map((x) => `${x.kg ?? '–'}×${x.reps ?? '–'}`).join(', ')}</div>` : ''}
+        ${howButton(it.exercises, idx)}</div></div>
       <div class="sets"><span class="hd">Set</span><span class="hd">kg</span><span class="hd">Reps</span><span></span></div>
       ${Array.from({ length: it.sets }, (_, k) => k + 1).map((n) => { const l = logged(it.id, n); const lp = lt?.sets.find((x) => x.set_no === n); return html`
       <div class="sets">
@@ -185,6 +187,7 @@ async function workout(id) {
         .finally(() => { el.disabled = false; saving.delete(done); });
       saving.add(done);
     },
+    how(el) { showHow(items[+el.dataset.i].exercises); },
     more() { endAt += 15000; paint(); },
     skip() { stopRest(); },
     async finish() {

@@ -144,6 +144,7 @@ export const icon = {
   plus: (o) => svg('<path d="M12 5v14M5 12h14"/>', o),
   check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, ...o }),
   up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, ...o }),
+  play: (o) => svg('<path d="M7 4.5v15l12-7.5z"/>', { fill: 'currentColor', ...o }),
   trash: (o) => svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', o),
   bell: own('bell'),
   trophy: own('trophy'),
@@ -216,12 +217,12 @@ export function lineChart(points, { unit = '', label = 'Chart' } = {}) {
 // ── photos: shrink before upload ──
 export async function shrinkImage(file, maxSide = 1400) {
   const img = await createImageBitmap(file).catch(() => null);
-  if (!img) return file;
+  if (!img) throw new Error('One photo can’t be opened. Try a JPEG or PNG.'); // never send the original: it can hold the location
   const s = Math.min(1, maxSide / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return await new Promise((r) => c.toBlob((b) => r(b || file), 'image/jpeg', 0.82));
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('One photo can’t be opened. Try another one.'))), 'image/jpeg', 0.82));
 }
 
 // A small square for a profile picture, cut from the middle (a little higher on tall photos, where faces are).
