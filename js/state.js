@@ -43,18 +43,43 @@ export async function loadProfile() {
   if (!session) { state.profile = null; return null; }
   state.profile = await q(sb.from('profiles').select('*').eq('id', session.user.id).single());
   if (state.profile.role === 'client' && !state.coach) {
-    state.coach = (await q(sb.from('profiles').select('id, full_name').eq('role', 'coach').limit(1)))[0] || null;
+    state.coach = (await q(sb.from('profiles').select('id, full_name, avatar_path').eq('role', 'coach').limit(1)))[0] || null;
   }
+  seePeople([state.profile, state.coach]);
   return state.profile;
 }
 
+// Photo links from Supabase work for an hour, so ask for a new one a little before that.
+const FRESH = 50 * 60000;
 const urlCache = new Map();
-export const forgetPhotos = () => urlCache.clear();
+export const forgetPhotos = () => { urlCache.clear(); pics.clear(); };
+const cached = (path) => { const c = urlCache.get(path); return c && Date.now() - c.at < FRESH ? c.u : null; };
 export async function photoUrl(path) {
   if (!path) return null;
-  if (urlCache.has(path)) return urlCache.get(path);
+  if (cached(path)) return cached(path);
   const { data } = await sb.storage.from('checkins').createSignedUrl(path, 3600);
   const u = data?.signedUrl || null;
-  urlCache.set(path, u);
+  if (u) urlCache.set(path, { u, at: Date.now() });
   return u;
 }
+
+// ── profile pictures ──
+// Remember who has one, so avatar() can show it anywhere with just the person's id.
+const pics = new Map();
+export const seePeople = (rows) => { for (const p of rows) if (p) p.avatar_path ? pics.set(p.id, p.avatar_path) : pics.delete(p.id); return rows; };
+export const picOf = (id) => { const path = pics.get(id); return path ? { path, url: cached('pic:' + path) } : null; };
+let picTimer;
+export function fillPics() {
+  clearTimeout(picTimer);
+  picTimer = setTimeout(async () => {
+    const imgs = [...document.querySelectorAll('img[data-pic]:not([src])')];
+    const need = [...new Set(imgs.map((i) => i.dataset.pic))].filter((p) => !cached('pic:' + p));
+    if (need.length) {
+      const { data } = await sb.storage.from('avatars').createSignedUrls(need, 3600).catch(() => ({}));
+      for (const d of data || []) if (d.signedUrl) urlCache.set('pic:' + d.path, { u: d.signedUrl, at: Date.now() });
+    }
+    for (const i of imgs) { const u = cached('pic:' + i.dataset.pic); if (u) i.src = u; }
+  }, 0);
+}
+// A picture that won't load leaves the initials showing.
+document.addEventListener('error', (e) => { const i = e.target; if (i.matches?.('img[data-pic]')) { urlCache.delete('pic:' + i.dataset.pic); i.removeAttribute('src'); } }, true);

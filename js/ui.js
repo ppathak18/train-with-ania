@@ -1,5 +1,7 @@
 // Small helpers: safe HTML templates, mounting, icons, tab bars, charts, dates.
 
+import { picOf, fillPics } from './state.js';
+
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const raw = (s) => new Raw(s);
 const escMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -121,35 +123,39 @@ export const waNumber = (phone) => {
   return s.startsWith('+') && /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
 };
 
-// ── icons (stroke SVG) ──
+// ── icons ──
+// Small controls (arrows, plus, tick, bin) are drawn here; the rest are Ania's own set in assets/icons.
 const svg = (d, { size = 24, stroke = 'currentColor', w = 2, fill = 'none' } = {}) =>
   raw(`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`);
-export const icon3d = (name, size = 28) => icon[name]({ size: Math.round(size * 0.92), w: 1.75 });
+// White PNGs used as a mask, so each icon takes the colour of the text around it.
+const own = (name) => ({ size = 24, stroke = 'currentColor' } = {}) =>
+  raw(`<span aria-hidden="true" class="ic" style="width:${size}px;height:${size}px;background-color:${stroke};-webkit-mask-image:url(assets/icons/${name}.png);mask-image:url(assets/icons/${name}.png)"></span>`);
+export const icon3d = (name, size = 28) => icon[name]({ size: size });
 export const icon = {
-  today: (o) => svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', o),
-  people: (o) => svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-3.8 3-6 6.5-6s6.1 2.2 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M17.5 14.300c2.3.7 3.7 2.7 4 5.7"/>', o),
-  chat: (o) => svg('<path d="M20.5 11.500c0 4.1-3.8 7.5-8.5 7.5-1.2 0-2.4-.2-3.4-.6L4 20l1.3-3.700a7 7 0 0 1-1.8-4.800C3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.500z"/>', o),
-  gear: (o) => svg('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/>', o),
-  trend: (o) => svg('<path d="M3.5 17l5.5-6 4 3.5 7-8M15 6.500h5v5"/>', o),
-  clip: (o) => svg('<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.500a3 3 0 0 1 6 0V6H9zM8.8 14l2.2 2.2 4.2-4.4"/>', o),
-  dumbbell: (o) => svg('<path d="M7 6.500v11M17 6.500v11M3.5 9.500v5M20.5 9.500v5M7 12h10"/>', o),
+  today: own('today'),
+  people: own('people'),
+  chat: own('chat'),
+  gear: own('gear'),
+  trend: own('trend'),
+  clip: own('clip'),
+  dumbbell: own('dumbbell'),
   chev: (o) => svg('<path d="M9 5l7 7-7 7"/>', { size: 14, w: 3, ...o }),
   back: (o) => svg('<path d="M15 5l-7 7 7 7"/>', { size: 22, w: 2.6, ...o }),
   plus: (o) => svg('<path d="M12 5v14M5 12h14"/>', o),
   check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, ...o }),
   up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, ...o }),
   trash: (o) => svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', o),
-  bell: (o) => svg('<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.5 1.500h-15zM10 20.500h4"/>', o),
-  trophy: (o) => svg('<path d="M7.5 4h9v5.500a4.5 4.5 0 0 1-9 0zM7.5 5.500H4c0 3 1.3 4.8 3.7 5M16.5 5.500H20c0 3-1.3 4.8-3.7 5M12 14v4M8.5 20.500h7"/>', o),
-  flame: (o) => svg('<path d="M12 3c.6 3.2 5.8 5.5 5.8 11a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.7 2.2-4.9.4 1.5 1 2.2 1.9 2.600C10 8.6 10.3 5.5 12 3z"/>', o),
-  scale: (o) => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M7.5 10.500a5.5 5.5 0 0 1 9 0zM12 10.500l1.3-2.2"/>', o),
-  timer: (o) => svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4l2.5 1.500M9.5 2.500h5"/>', o),
-  bolt: (o) => svg('<path d="M13 2.500L5 13.500h6l-1 8 8-11h-6z"/>', o),
-  sparkle: (o) => svg('<path d="M12 3.500l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z"/>', o),
-  home: (o) => svg('<path d="M4 11l8-7 8 7v9H4zM9.5 20v-6h5v6"/>', o),
-  sun: (o) => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.400M17.3 17.300l1.4 1.400M5.3 18.700l1.4-1.400M17.3 6.700l1.4-1.4"/>', o),
-  moon: (o) => svg('<path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/>', o),
-  bowl: (o) => svg('<path d="M3.5 11.500h17a8.5 8.5 0 0 1-5.5 8H9a8.5 8.5 0 0 1-5.5-8zM9 8c0-1.5 1.5-1.5 1.5-3.500M13.5 8c0-1.5 1.5-1.5 1.5-3.5"/>', o),
+  bell: own('bell'),
+  trophy: own('trophy'),
+  flame: own('flame'),
+  scale: own('scale'),
+  timer: own('timer'),
+  bolt: own('bolt'),
+  sparkle: own('sparkle'),
+  home: own('home'),
+  sun: own('sun'),
+  moon: own('moon'),
+  bowl: own('bowl'),
 };
 
 export const back = (href, label) => html`<a class="back" href="${href}">${icon.back()}${label}</a>`;
@@ -163,7 +169,9 @@ export const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).
 const avColors = [['#1D4A5E', '#D5EFFB'], ['#6B352A', '#FFDFD5'], ['#3A4347', '#FFFFFF'], ['#5A4522', '#FBE7BF'], ['#3C3866', '#E0DCFF'], ['#26502F', '#D3F3CC']];
 export function avatar(name, id = '', size = 40) {
   const n = [...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % avColors.length;
-  return html`<span class="av" style="width:${size}px;height:${size}px;background:${avColors[n][0]};color:${avColors[n][1]};font-size:${Math.round(size * 0.38)}px">${initials(name)}</span>`;
+  const pic = picOf(id);
+  if (pic && !pic.url) fillPics();
+  return html`<span class="av" style="width:${size}px;height:${size}px;background:${avColors[n][0]};color:${avColors[n][1]};font-size:${Math.round(size * 0.38)}px">${initials(name)}${pic ? html`<img alt="" data-pic="${pic.path}" ${pic.url ? html`src="${pic.url}"` : ''}>` : ''}</span>`;
 }
 
 // ── dates ──
@@ -216,6 +224,15 @@ export async function shrinkImage(file, maxSide = 1400) {
   return await new Promise((r) => c.toBlob((b) => r(b || file), 'image/jpeg', 0.82));
 }
 
+// A small square for a profile picture, cut from the middle (a little higher on tall photos, where faces are).
+export async function squareImage(file, side = 512) {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) throw new Error('That picture can’t be opened. Try a JPEG or PNG.');
+  const s = Math.min(img.width, img.height), c = document.createElement('canvas');
+  c.width = c.height = Math.min(side, s);
+  c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) * 0.35, s, s, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('That picture can’t be opened. Try another one.'))), 'image/jpeg', 0.85));
+}
 
 // ── engagement pieces ──
 const ringsSeen = new Set();

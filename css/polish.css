@@ -35,7 +35,7 @@ h1:focus{outline:none} /* focused by script after a page change, so screen reade
 .send:active,.ob-back:active,.tick:active i{transform:scale(.95)}
 a.hero:active{filter:brightness(.92)}
 a.row:active,button.row:active,a.kpi:active{background-color:rgba(255,255,255,.09)}
-.tab:active svg{opacity:.6}
+.tab:active .ic{opacity:.6}
 @media (hover:hover) and (pointer:fine){
   a.row:hover,button.row:hover{background-color:rgba(255,255,255,.04)}
   .btn.ghost:hover,.btn.danger:hover{background-color:rgba(255,255,255,.12)}

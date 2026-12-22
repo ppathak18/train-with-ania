@@ -1,6 +1,7 @@
 // Privacy notice, consent, and deleting photos or a whole account.
 import { html, mount, toast, back } from './ui.js';
 import { sb, state, go, q, forgetPhotos } from './state.js';
+import { removePicture } from './account.js';
 
 // ── Fill these in before launch. Empty ones are left off the page. ──
 const OWNER = { name: '', address: '', email: '' };
@@ -19,6 +20,7 @@ const sections = () => [
     <li><b>Health details:</b> your goal, height, weight, measurements, injuries or conditions, food preference, and how you slept and felt.</li>
     <li><b>Training:</b> your workouts, the sets you log and your check-ins.</li>
     <li><b>Progress photos:</b> only if you agree and add them.</li>
+    <li><b>Profile picture:</b> only if you add one. Only you and Ania see it.</li>
     <li><b>Messages</b> between you and Ania, and Ania’s own coaching notes about you.</li></ul>`],
   ['Why', html`<p>To plan your training, follow your progress and answer you. Health details and photos are used only because you agree to it. The app shows no adverts, does not track you for marketing and does not sell your data.</p>`],
   ['Who can see it', html`<p>You and Ania. Other clients never can. Whoever looks after the app for Ania can also reach the data when they need to fix a problem.</p>
@@ -29,7 +31,7 @@ const sections = () => [
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>
     <li><b>See or correct it:</b> most of it is in the app under Your details. Ask Ania for a copy of everything.</li>
-    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the photos you sent.</li>
+    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the photos you sent. You can remove your profile picture under Your details.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>
     <li><b>Complain:</b> you can go to the data protection authority where you live.</li></ul>`],
   ['On your phone', html`<p>The app saves your sign-in, and your welcome answers until you send them. It uses no advertising or tracking cookies.</p>`],
@@ -105,7 +107,7 @@ export async function togglePhotos() {
 export function deletePage() {
   mount(html`<div class="page notabs">${back(needsConsent(me()) ? '#/' : '#/me/profile', needsConsent(me()) ? 'Back' : 'Your details')}
     <div><h1 class="sm">Delete my account</h1><p class="s" style="margin:6px 0 0">This can’t be undone. Ania won’t be able to bring it back.</p></div>
-    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details and sign-in</li><li>Workouts, logged sets and personal bests</li><li>Check-ins, measurements and photos</li><li>All messages with Ania, and her notes about you</li></ul></section></div>
+    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details, profile picture and sign-in</li><li>Workouts, logged sets and personal bests</li><li>Check-ins, measurements and photos</li><li>All messages with Ania, and her notes about you</li></ul></section></div>
     <form data-form="del" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Type DELETE to confirm</span><input class="in" name="word" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
       <p class="err" id="err" role="alert"></p>
@@ -118,6 +120,7 @@ export function deletePage() {
       const id = me().id;
       try {
         await removePhotos();
+        await removePicture();
         await q(sb.rpc('delete_my_account'));
       } catch (e) { err.textContent = `Your account is still here. ${e.message}`; return; }
       try { localStorage.removeItem(`onb:${id}`); } catch { /* ignore */ }

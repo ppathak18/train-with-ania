@@ -1,5 +1,5 @@
 // Turns raw logs into scores and "do this next" insights, for Ania and for each client.
-import { sb, q, qAll } from './state.js';
+import { sb, q, qAll, seePeople } from './state.js';
 import { todayISO, addDays, daysAgo } from './ui.js';
 
 export const weekStart = (iso = todayISO()) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
@@ -13,7 +13,7 @@ export async function loadData(clientId) {
   const recent = addDays(todayISO(), -35);
   const own = (b, col = 'client_id') => (clientId ? b.eq(col, clientId) : b);
   const [people, workouts, items, logs, checkins, msgs] = await Promise.all([
-    clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')),
+    clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')).then(seePeople),
     qAll(() => own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21))).order('id')),
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),

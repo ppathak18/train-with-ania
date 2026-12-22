@@ -13,22 +13,24 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 - Workout logger: tick off each set with the weight and reps actually done
 - Weekly check-in: weight, measurements, energy, sleep, hunger, how well they stuck to the plan, front, side and back photos (private)
 - Progress: weight chart, then-and-now photos, measurement changes, personal bests
-- Live chat with Ania
+- Live chat with Ania, which catches up on anything missed while the phone was locked or offline
+- Open any past check-in to read the feedback or fix a mistake (Ania sees that it changed)
+- Profile picture, change password, Show password
 
 **Ania**
 - Today: check-ins to review, unread chats, today's workouts, clients who haven't logged in 5+ days, new clients
 - Clients: search, active or paused, full profile with progress, workouts, check-ins, private notes, WhatsApp link
-- Workout builder: exercises with sets, reps, load, rest and cues; start from any earlier workout; client is messaged automatically
+- Workout builder: exercises with sets, reps, load, rest and cues; start from any earlier workout; client is messaged automatically; edit an unfinished workout and logged sets stay
 - Check-in review with photos and change since last week; feedback goes to the client
 - Messages inbox and live chat
-- Settings: invite link (copy or WhatsApp), change join code, sign out
+- Settings: invite link (copy or WhatsApp), change join code, profile picture, password, sign out
 
 ## Insights and engagement
 
 - **Client score (0–100)** for every client: workouts done, sets logged, weekly check-in and recent activity over the last 2 weeks, shown as On track, Watch or At risk.
 - **"Do these next" for Ania:** who has gone quiet, who is waiting for a reply, check-ins to review, clients with no workout planned, new personal bests, flat weight, low plan adherence. Each has a one-tap action, often with a ready-written message.
 - **Clients:** this-week ring, streaks, kg lifted vs last week, "For you" tips, last-time numbers in the workout, rest timer, screen stays awake, finish screen with stats and PBs, 12 achievement badges.
-- Icons are simple line drawings inside `js/ui.js`; no outside icon set is used.
+- Icons are the owner's own set in `assets/icons/` (white on transparent; the app colours them).
 - Look: near-black, white and green, set in Public Sans (open licence, stored in `assets/fonts/`, nothing loads from Google).
 
 ## One-time setup
@@ -38,6 +40,8 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 3. In **Authentication › URL Configuration**, set **Site URL** to `https://ppathak18.github.io/train-with-ania/` and add the same address under **Redirect URLs**.
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
+
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 

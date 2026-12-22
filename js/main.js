@@ -3,6 +3,7 @@ import { sb, state, link, configured, go, q, loadProfile, forgetPhotos } from '.
 import * as client from './client.js';
 import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
+import { pwField, pictureCard, pictureHandlers, passwordPage } from './account.js';
 import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos } from './privacy.js';
 
 // ── auth & profile screens ──
@@ -12,7 +13,7 @@ function welcome() {
     <div class="shot"><h1>Train<br><span>with Ania</span></h1><p>Your workouts, check-ins and coach, in one place.</p></div>
     <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
-      <label class="field"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>
+      ${pwField('Password')}
       <p class="err" id="err" role="alert">${link.failed ? 'That email link has expired or was already used. Try signing in, or tap Forgot password for a new link.' : ''}</p>
       <button class="btn primary" type="submit">Sign in</button>
       <button class="link" type="button" data-act="forgot" style="align-self:center">Forgot password?</button>
@@ -46,7 +47,7 @@ function signup() {
     <form data-form="signup" class="card pad" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Your name</span><input class="in" name="full_name" autocomplete="name" required></label>
       <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
-      <label class="field"><span>Password (8 or more characters)</span><input class="in" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      ${pwField('Password (8 or more characters)', { auto: 'new-password', min: 8 })}
       <label class="field"><span>Join code</span><input class="in" name="join_code" value="${code}" autocapitalize="characters" style="text-transform:uppercase"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">Create account</button>
@@ -93,7 +94,7 @@ async function newPassword() {
   mount(html`<div class="page notabs" style="padding-top:100px">
     <h1 class="sm">Choose a new password</h1>
     <form data-form="save" class="card pad" style="display:flex;flex-direction:column;gap:14px">
-      <label class="field"><span>New password</span><input class="in" name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+      ${pwField('New password (8 or more characters)', { auto: 'new-password', min: 8 })}
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">Save password</button>
     </form></div>`, {
@@ -112,6 +113,7 @@ export function profileForm(first) {
     ${first ? '' : back('#/me', 'Today')}
     <div><h1 class="sm">${first ? 'Tell Ania about you' : 'Your details'}</h1>
     <p class="s" style="margin:6px 0 0">Ania uses this to plan your training. Other clients never see it.</p></div>
+    ${first ? '' : pictureCard()}
     <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
       <div class="card pad" style="display:flex;flex-direction:column;gap:14px">
         <label class="field"><span>Name</span><input class="in" name="full_name" value="${p.full_name}" required></label>
@@ -128,6 +130,7 @@ export function profileForm(first) {
       </div>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">${first ? 'Start training' : 'Save'}</button>
+      ${first ? '' : html`<div><h2 class="sh">Sign-in</h2><div class="card"><a class="row" href="#/password"><div class="grow"><div class="t">Change password</div><div class="s">${p.email}</div></div></a></div></div>`}
       ${first ? '' : privacyCard()}
       ${first ? '' : html`<button class="btn danger" type="button" data-act="signout">Sign out</button>`}
     </form></div>`, {
@@ -148,6 +151,7 @@ export function profileForm(first) {
         toast('Saved'); go('#/me');
       } catch (e) { f.querySelector('#err').textContent = e.message; }
     },
+    ...pictureHandlers,
     async photos(el) { if (await togglePhotos()) el.closest('[data-privacy]').outerHTML = String(privacyCard()); },
     signout,
   });
@@ -175,6 +179,7 @@ async function route() {
   const p = state.profile;
   if (parts[0] === 'privacy') return privacyPage();
   if (!p) return parts[0] === 'signup' ? signup() : welcome();
+  if (parts[0] === 'password') return passwordPage();
   try {
     if (p.role === 'coach') {
       if (parts[0] !== 'coach') return go('#/coach');
@@ -193,6 +198,13 @@ async function route() {
 }
 
 window.addEventListener('hashchange', route);
+// A link to the address you're already on changes nothing in the browser, so open the page ourselves
+// (for example "Go to Today" after the welcome questions).
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  const a = e.target.closest?.('a[href^="#/"]');
+  if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+});
 if (configured) {
   sb.auth.onAuthStateChange((event) => {
     if (event === 'PASSWORD_RECOVERY') go('#/new-password');

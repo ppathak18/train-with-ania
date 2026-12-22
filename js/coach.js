@@ -1,9 +1,10 @@
 import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark } from './ui.js';
 import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
-import { sb, state, go, q, photoUrl } from './state.js';
+import { sb, state, go, q, photoUrl, seePeople } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
 import { signout } from './main.js';
+import { pictureCard, pictureHandlers } from './account.js';
 
 let badge = 0;
 const tabs = () => [
@@ -28,11 +29,12 @@ export async function route(parts) {
   if (a === 'clients') return clients();
   if (a === 'client' && c === 'new') return builder(b);
   if (a === 'client') return clientPage(b);
-  if (a === 'workout') return workoutPage(b);
+  if (a === 'workout') return c === 'edit' ? builder(null, b) : workoutPage(b);
   if (a === 'checkin') return checkinPage(b);
   if (a === 'messages') return inbox();
   if (a === 'chat') {
-    const p = await q(sb.from('profiles').select('full_name, goal').eq('id', b).single());
+    const p = await q(sb.from('profiles').select('*').eq('id', b).single());
+    seePeople([p]);
     return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages' });
   }
   if (a === 'settings') return settings();
@@ -40,7 +42,7 @@ export async function route(parts) {
 }
 
 async function clientList() {
-  return q(sb.from('profiles').select('*').eq('role', 'client').order('full_name'));
+  return seePeople(await q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')));
 }
 async function lastActivity() {
   const rows = await q(sb.from('set_logs').select('client_id, done_at').gte('done_at', new Date(Date.now() - 60 * 86400000).toISOString()).order('done_at', { ascending: false }).limit(3000));
@@ -196,12 +198,21 @@ async function clientPage(id) {
 }
 
 // ── Workout builder ──
-async function builder(clientId) {
+// With a workout id it changes that workout. Exercises keep their ids, so sets already logged stay with them.
+async function builder(clientId, editId) {
+  const old = editId ? await q(sb.from('workouts').select('*, workout_items(*)').eq('id', editId).single()) : null;
+  if (old?.completed_at) return go('#/coach/workout/' + editId);
+  if (old) clientId = old.client_id;
+  const logs = old ? await q(sb.from('set_logs').select('item_id, set_no').eq('workout_id', editId)) : [];
+  const logged = (itemId) => Math.max(0, ...logs.filter((l) => l.item_id === itemId).map((l) => l.set_no));
   const [p, recent] = await Promise.all([
     q(sb.from('profiles').select('full_name').eq('id', clientId).single()),
-    q(sb.from('workouts').select('id, title, client_id, scheduled_on, profiles(full_name)').order('created_at', { ascending: false }).limit(30)),
+    old ? [] : q(sb.from('workouts').select('id, title, client_id, scheduled_on, profiles(full_name)').order('created_at', { ascending: false }).limit(30)),
   ]);
-  let items = [{ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' }];
+  const blank = () => ({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' });
+  const from = (w, keepId) => w.workout_items.sort((x, y) => x.position - y.position).map(({ id, exercise, sets, reps, load, rest_s, cue }) => ({ ...(keepId ? { id } : {}), exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
+  let items = old ? from(old, true) : [blank()];
+  const name1 = (p.full_name || '').split(' ')[0] || 'client';
   const itemRow = (it, i) => html`<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;gap:10px;align-items:center"><span class="av" style="width:28px;height:28px;font-size:13px">${i + 1}</span>
       <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" required>
@@ -218,27 +229,32 @@ async function builder(clientId) {
   const read = () => document.querySelectorAll('#items [data-k]').forEach((el) => { items[+el.dataset.i][el.dataset.k] = el.value; });
 
   mount(html`<div class="page notabs">
-    ${back('#/coach/client/' + clientId, p.full_name || 'Client')}
-    <h1 class="sm">New workout for ${(p.full_name || '').split(' ')[0] || 'client'}</h1>
+    ${old ? back('#/coach/workout/' + editId, old.title) : back('#/coach/client/' + clientId, p.full_name || 'Client')}
+    <h1 class="sm">${old ? 'Edit' : 'New'} workout for ${name1}</h1>
     <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
       ${recent.length ? html`<label class="field"><span>Start from an earlier workout (optional)</span><select class="in" data-change="copy"><option value="">Blank workout</option>
         ${recent.map((w) => html`<option value="${w.id}">${w.title} · ${w.profiles?.full_name || ''} · ${fmtDay(w.scheduled_on)}</option>`)}</select></label>` : ''}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
-        <label class="field"><span>Name</span><input class="in" name="title" id="title" placeholder="e.g. Full body A" required></label>
-        <label class="field"><span>Date</span><input class="in" name="scheduled_on" type="date" value="${addDays(todayISO(), 1)}" required></label>
-        <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" placeholder="Focus for today, how it should feel"></textarea></label>
+        <label class="field"><span>Name</span><input class="in" name="title" id="title" value="${old?.title || ''}" placeholder="e.g. Full body A" required></label>
+        <label class="field"><span>Date</span><input class="in" name="scheduled_on" type="date" value="${old?.scheduled_on || addDays(todayISO(), 1)}" required></label>
+        <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" placeholder="Focus for today, how it should feel">${old?.note || ''}</textarea></label>
       </div>
       <div id="items" style="display:flex;flex-direction:column;gap:12px"></div>
       <button type="button" class="btn ghost" data-act="add" style="border:1px dashed var(--edge-strong)">${icon.plus({ size: 18 })} Add exercise</button>
       <p class="err" id="err" role="alert"></p>
-      <button class="btn primary" type="submit">Save and send to client</button>
+      <button class="btn primary" type="submit">${old ? `Save and tell ${name1}` : 'Save and send to client'}</button>
     </form></div>`, {
-    add() { read(); items.push({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' }); drawItems(); document.getElementById('items').lastElementChild.classList.add('add-in'); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
-    remove(el) { read(); items.splice(+el.dataset.i, 1); if (!items.length) items.push({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90 }); drawItems(); },
+    add() { read(); items.push(blank()); drawItems(); document.getElementById('items').lastElementChild.classList.add('add-in'); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
+    remove(el) {
+      read();
+      const it = items[+el.dataset.i];
+      if (it.id && logged(it.id) && !confirm(`${name1} already logged sets for ${it.exercise}. If you remove it and save, those sets are deleted too.`)) return;
+      items.splice(+el.dataset.i, 1); if (!items.length) items.push(blank()); drawItems();
+    },
     async copy(el) {
       if (!el.value) return;
       const w = await q(sb.from('workouts').select('title, note, workout_items(*)').eq('id', el.value).single());
-      items = w.workout_items.sort((a, b) => a.position - b.position).map(({ exercise, sets, reps, load, rest_s, cue }) => ({ exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
+      items = from(w);
       document.getElementById('title').value = w.title; document.getElementById('note').value = w.note || '';
       drawItems();
     },
@@ -247,13 +263,26 @@ async function builder(clientId) {
       const d = formData(f), err = f.querySelector('#err');
       const clean = items.filter((it) => it.exercise.trim());
       if (!clean.length) { err.textContent = 'Add at least one exercise.'; return; }
+      const rows = clean.map((it, i) => ({
+        position: i, exercise: it.exercise.trim(), sets: Math.max(1, Math.min(20, parseInt(it.sets, 10) || 3)),
+        reps: String(it.reps || '10').trim(), load: String(it.load || '').trim() || null, rest_s: num(it.rest_s), cue: String(it.cue || '').trim() || null,
+      }));
+      const short = clean.findIndex((it, i) => it.id && logged(it.id) > rows[i].sets);
+      if (short >= 0) { const n = logged(clean[short].id); err.textContent = `${name1} already logged set ${n} of ${rows[short].exercise}. Keep at least ${n} set${n > 1 ? 's' : ''}.`; return; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
       try {
+        if (old) {
+          // New exercises get their id here, so saving again after a lost connection can't add them twice.
+          clean.forEach((it) => { it.id ||= crypto.randomUUID(); });
+          await q(sb.from('workout_items').upsert(rows.map((r, i) => ({ id: clean[i].id, workout_id: editId, ...r }))));
+          const dropped = old.workout_items.map((x) => x.id).filter((x) => !clean.some((it) => it.id === x));
+          if (dropped.length) await q(sb.from('workout_items').delete().in('id', dropped));
+          await q(sb.from('workouts').update({ title: d.title.trim(), scheduled_on: d.scheduled_on, note: d.note.trim() || null }).eq('id', editId));
+          await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `I changed your workout for ${fmtDay(d.scheduled_on).toLowerCase()}: ${d.title.trim()}` });
+          toast('Workout updated'); return go('#/coach/workout/' + editId);
+        }
         const w = await q(sb.from('workouts').insert({ client_id: clientId, title: d.title.trim(), scheduled_on: d.scheduled_on, note: d.note.trim() || null }).select().single());
-        await q(sb.from('workout_items').insert(clean.map((it, i) => ({
-          workout_id: w.id, position: i, exercise: it.exercise.trim(), sets: Math.max(1, Math.min(20, parseInt(it.sets, 10) || 3)),
-          reps: String(it.reps || '10').trim(), load: String(it.load || '').trim() || null, rest_s: num(it.rest_s), cue: String(it.cue || '').trim() || null,
-        }))));
+        await q(sb.from('workout_items').insert(rows.map((r) => ({ workout_id: w.id, ...r }))));
         await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `New workout for ${fmtDay(d.scheduled_on).toLowerCase()}: ${d.title.trim()}` });
         toast('Workout sent'); go('#/coach/client/' + clientId);
       } catch (e) { err.textContent = e.message; btn.disabled = false; }
@@ -273,6 +302,7 @@ async function workoutPage(id) {
     ${w.workout_items.sort((a, b) => a.position - b.position).map((it) => { const ls = logs.filter((l) => l.item_id === it.id); return html`
       <div class="card pad"><div class="t" style="font-weight:500">${it.exercise}</div><div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
       <div class="xs" style="margin-top:6px">${ls.length ? 'Logged: ' + ls.map((l) => `${l.kg ?? '–'} kg × ${l.reps ?? '–'}`).join(', ') : 'Nothing logged'}</div></div>`; })}
+    ${w.completed_at ? '' : html`<a class="btn primary" href="#/coach/workout/${id}/edit">Edit workout</a>`}
     <button class="btn danger" data-act="del">Delete workout</button>
   </div>`, {
     async del() { if (!confirm('Delete this workout and its logged sets?')) return; await q(sb.from('workouts').delete().eq('id', id)); toast('Deleted'); go('#/coach/client/' + w.client_id); },
@@ -289,7 +319,7 @@ async function checkinPage(id) {
     ['Energy', c.energy, '/ 5'], ['Sleep', c.sleep, '/ 5'], ['Hunger', c.hunger, '/ 5'], ['Stuck to plan', c.adherence, '/ 5']].filter(([, v]) => v != null);
   mount(html`<div class="page notabs">
     ${back('#/coach/client/' + c.client_id, c.profiles?.full_name || 'Client')}
-    <div style="padding:0 4px"><div class="kicker">Check-in · ${fmtDay(c.created_at)}</div><h1 class="sm">${c.profiles?.full_name}</h1></div>
+    <div style="padding:0 4px"><div class="kicker">Check-in · ${fmtDay(c.created_at)}${c.edited_at ? ` · changed by ${(c.profiles?.full_name || 'client').split(' ')[0]} ${fmtDay(c.edited_at)} ${fmtTime(c.edited_at)}` : ''}</div><h1 class="sm">${c.profiles?.full_name}</h1></div>
     <div class="card">${rows.map(([k, v, u, p]) => html`<div class="row"><div class="grow t">${k}</div><span class="t" style="font-weight:500">${v} ${u}</span>${p != null ? html`<span class="xs">${delta(Number(v), Number(p))}</span>` : ''}</div>`)}</div>
     ${urls.some(Boolean) ? html`<div class="photos">${urls.map((u, i) => html`<div class="photo">${u ? html`<a href="${u}" target="_blank" rel="noopener" style="display:contents"><img src="${u}" alt="${['Front', 'Side', 'Back'][i]} photo"></a>` : html`<span>No ${['front', 'side', 'back'][i]}</span>`}</div>`)}</div>` : ''}
     ${c.notes ? html`<div class="card pad"><div class="xs" style="font-weight:500">From ${c.profiles?.full_name?.split(' ')[0]}</div><p class="t" style="margin:4px 0 0;white-space:pre-wrap">${c.notes}</p></div>` : ''}
@@ -319,7 +349,7 @@ async function inbox() {
   mount(html`<div class="page"><h1 style="padding:0 4px">Messages</h1>
     ${sorted.length ? html`<div class="card">${sorted.map((p) => { const m = latest[p.id]; return html`
       <a class="row" href="#/coach/chat/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t" style="${unread[p.id] ? 'font-weight:500' : ''}">${p.full_name || p.email}</span>${m ? html`<span class="xs">${fmtDay(m.created_at)}</span>` : ''}</div>
-      <div class="s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m ? (m.sender_id === meId() ? 'You: ' : '') + m.body : 'No messages yet'}</div></div>${unread[p.id] ? html`<span class="pill acc">${unread[p.id]}</span>` : ''}</a>`; })}</div>` : emptyState('empty-no-messages', 'No messages yet', 'Chats with your clients will show here.')}
+      <div class="s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m ? (m.sender_id === meId() ? 'You: ' : '') + m.body : 'No messages yet'}</div></div>${unread[p.id] ? html`<span class="pill acc">${unread[p.id]}</span>` : ''}</a>`; })}</div>` : emptyState('chat', 'No messages yet', 'Chats with your clients will show here.')}
   </div>${bar('messages')}`);
 }
 
@@ -341,6 +371,8 @@ async function settings() {
     <form data-form="name"><h2 class="sh">Your name in the app</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="full_name" value="${state.profile.full_name}" required aria-label="Your name">
       <button class="btn ghost" type="submit" style="">Save name</button></div></form>
+    ${pictureCard()}
+    <div class="card"><a class="row" href="#/password"><div class="grow"><div class="t">Change password</div><div class="s">${state.profile.email}</div></div></a></div>
     <a class="link" href="#/privacy" style="align-self:center">Privacy notice for clients</a>
     <button class="btn danger" data-act="signout">Sign out</button>
   </div>${bar('settings')}`, {
@@ -352,6 +384,7 @@ async function settings() {
       document.getElementById('wa').href = 'https://wa.me/?text=' + encodeURIComponent('Join my coaching app: ' + link());
       toast('Join code saved');
     },
+    ...pictureHandlers,
     async name(f) { state.profile = await q(sb.from('profiles').update({ full_name: formData(f).full_name.trim() }).eq('id', meId()).select().single()); toast('Saved'); },
     signout,
   });

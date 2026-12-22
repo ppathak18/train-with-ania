@@ -20,7 +20,7 @@ export async function route(parts) {
   if (!parts[0]) return today();
   if (parts[0] === 'workout') return workout(parts[1]);
   if (parts[0] === 'workouts') return allWorkouts();
-  if (parts[0] === 'checkin') return checkin();
+  if (parts[0] === 'checkin') return checkin(parts[1]);
   if (parts[0] === 'progress') return progress();
   if (parts[0] === 'chat') return chatView({ clientId: me().id, title: coachName(), subtitle: 'Your coach', backHref: '#/me' });
   go('#/me');
@@ -245,37 +245,45 @@ async function workout(id) {
 }
 
 // ── Weekly check-in ──
-const scale = (name, label, lo, hi) => html`<div class="field"><span>${label} <span style="font-weight:400">(1 ${lo} – 5 ${hi})</span></span>
-  <div class="seg" role="radiogroup" aria-label="${label}">${[1, 2, 3, 4, 5].map((v) => html`<label><input type="radio" name="${name}" value="${v}" ${v === 3 ? 'checked' : ''}><span>${v}</span></label>`)}</div></div>`;
+const scale = (name, label, lo, hi, now = 3) => html`<div class="field"><span>${label} <span style="font-weight:400">(1 ${lo} – 5 ${hi})</span></span>
+  <div class="seg" role="radiogroup" aria-label="${label}">${[1, 2, 3, 4, 5].map((v) => html`<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span>${v}</span></label>`)}</div></div>`;
 
-async function checkin() {
-  const files = {};
-  const last = (await q(sb.from('checkins').select('weight_kg, waist_cm, hips_cm, chest_cm, created_at').eq('client_id', me().id).order('created_at', { ascending: false }).limit(1)))[0];
+// With an id it opens one already sent, to read Ania's reply or fix a mistake.
+async function checkin(id) {
+  const files = {}, gone = new Set();
+  const old = id ? await q(sb.from('checkins').select('*').eq('id', id).single()) : null;
+  const shown = old ? Object.fromEntries(await Promise.all(['front', 'side', 'back'].map(async (k) => [k, await photoUrl(old['photo_' + k])]))) : {};
+  const has = (k) => Boolean(old?.['photo_' + k]);
+  const val = (k) => old?.[k] ?? '';
+  const last = old ? null : (await q(sb.from('checkins').select('weight_kg, waist_cm, hips_cm, chest_cm, created_at').eq('client_id', me().id).order('created_at', { ascending: false }).limit(1)))[0];
+  const sendLabel = old ? 'Save changes' : `Send to ${coachName()}`;
   const ph = (k) => (last?.[k] != null ? `Last: ${last[k]}` : '');
-  mount(html`<div class="page">
-    <div style="padding:0 4px"><div class="kicker">${last ? 'Last one: ' + fmtDay(last.created_at) : 'Your first one'}</div><h1>Check-in</h1></div>
+  mount(html`<div class="page ${old ? 'notabs' : ''}">
+    ${old ? html`${back('#/me/progress', 'Progress')}<div style="padding:0 4px"><div class="kicker">Sent ${fmtDay(old.created_at)}${old.edited_at ? ` · changed ${fmtDay(old.edited_at)}` : ''}</div><h1 class="sm">Your check-in</h1></div>
+    ${old.coach_reply ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<div class="grow"><div class="xs" style="font-weight:500">${coachName()}’s feedback</div><p class="t" style="margin:4px 0 0;white-space:pre-wrap">${old.coach_reply}</p></div></div>` : ''}` : html`<div style="padding:0 4px"><div class="kicker">${last ? 'Last one: ' + fmtDay(last.created_at) : 'Your first one'}</div><h1>Check-in</h1></div>`}
     <form data-form="send" style="display:flex;flex-direction:column;gap:16px">
       <div><h2 class="sh">1 · Body</h2><div class="card pad"><div class="grid2">
-        <label class="field"><span>Weight (kg)</span><input class="in" name="weight_kg" inputmode="decimal" placeholder="${ph('weight_kg')}" required></label>
-        <label class="field"><span>Waist (cm)</span><input class="in" name="waist_cm" inputmode="decimal" placeholder="${ph('waist_cm')}"></label>
-        <label class="field"><span>Hips (cm)</span><input class="in" name="hips_cm" inputmode="decimal" placeholder="${ph('hips_cm')}"></label>
-        <label class="field"><span>Chest (cm)</span><input class="in" name="chest_cm" inputmode="decimal" placeholder="${ph('chest_cm')}"></label>
+        <label class="field"><span>Weight (kg)</span><input class="in" name="weight_kg" inputmode="decimal" value="${val('weight_kg')}" placeholder="${ph('weight_kg')}" required></label>
+        <label class="field"><span>Waist (cm)</span><input class="in" name="waist_cm" inputmode="decimal" value="${val('waist_cm')}" placeholder="${ph('waist_cm')}"></label>
+        <label class="field"><span>Hips (cm)</span><input class="in" name="hips_cm" inputmode="decimal" value="${val('hips_cm')}" placeholder="${ph('hips_cm')}"></label>
+        <label class="field"><span>Chest (cm)</span><input class="in" name="chest_cm" inputmode="decimal" value="${val('chest_cm')}" placeholder="${ph('chest_cm')}"></label>
       </div></div></div>
       <div><h2 class="sh">2 · How the week felt</h2><div class="card pad" style="display:flex;flex-direction:column;gap:14px">
-        ${scale('energy', 'Energy', 'low', 'great')}
-        ${scale('sleep', 'Sleep', 'poor', 'great')}
-        ${scale('hunger', 'Hunger', 'starving', 'full')}
-        ${scale('adherence', 'Stuck to the plan', 'not at all', 'fully')}
+        ${scale('energy', 'Energy', 'low', 'great', old?.energy)}
+        ${scale('sleep', 'Sleep', 'poor', 'great', old?.sleep)}
+        ${scale('hunger', 'Hunger', 'starving', 'full', old?.hunger)}
+        ${scale('adherence', 'Stuck to the plan', 'not at all', 'fully', old?.adherence)}
       </div></div>
       <div><h2 class="sh">3 · Photos</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
         ${me().consent_photos_at ? html`<div class="xs">Same spot, same light, same time of day. Other clients never see them.</div>
-        <div class="photos">${['front', 'side', 'back'].map((k) => html`<label class="photo" id="ph-${k}"><span class="hint">${icon.plus({ size: 24 })}${k[0].toUpperCase() + k.slice(1)}</span><input type="file" accept="image/*" data-change="pick" data-k="${k}" aria-label="${k} photo"></label>`)}</div>` : html`<p class="s" style="margin:0">Photos are off. You can allow them under <a href="#/me/profile" style="color:var(--accent-text)">Your details</a>.</p>`}
+        <div class="photos">${['front', 'side', 'back'].map((k) => html`<div class="photocol"><label class="photo" id="ph-${k}">${shown[k] ? html`<img alt="" src="${shown[k]}">` : ''}<span class="hint">${icon.plus({ size: 24 })}${k[0].toUpperCase() + k.slice(1)}</span><input type="file" accept="image/*" data-change="pick" data-k="${k}" aria-label="${k} photo"></label><button class="chip" type="button" data-act="unpick" data-k="${k}" aria-label="Remove ${k} photo" ${has(k) ? '' : 'hidden'}>Remove</button></div>`)}</div>` : html`<p class="s" style="margin:0">Photos are off. You can allow them under <a href="#/me/profile" style="color:var(--accent-text)">Your details</a>.</p>`}
       </div></div>
-      <div><h2 class="sh">4 · Notes</h2><label class="field"><textarea class="in" name="notes" aria-label="Anything to tell ${coachName()}" placeholder="Wins, struggles, questions for ${coachName()}"></textarea></label></div>
+      <div><h2 class="sh">4 · Notes</h2><label class="field"><textarea class="in" name="notes" aria-label="Anything to tell ${coachName()}" placeholder="Wins, struggles, questions for ${coachName()}">${val('notes')}</textarea></label></div>
       <p class="err" id="err" role="alert"></p>
-      <button class="btn primary" type="submit">Send to ${coachName()}</button>
+      <button class="btn primary" type="submit">${sendLabel}</button>
+      ${old ? html`<p class="s" style="margin:0;text-align:center">${coachName()} sees that you changed it.</p>` : ''}
     </form>
-  </div>${tabBar(tabs(0), 'checkin')}`, {
+  </div>${old ? '' : tabBar(tabs(0), 'checkin')}`, {
     pick(el) {
       const f = el.files[0]; if (!f) return;
       files[el.dataset.k] = f;
@@ -283,6 +291,14 @@ async function checkin() {
       box.querySelectorAll('img').forEach((x) => x.remove());
       const img = document.createElement('img'); img.alt = ''; img.src = URL.createObjectURL(f);
       box.prepend(img);
+      document.querySelector(`[data-act=unpick][data-k=${el.dataset.k}]`).hidden = false;
+    },
+    unpick(el) {
+      const { k } = el.dataset, box = document.getElementById('ph-' + k);
+      delete files[k]; if (has(k)) gone.add(k);
+      box.querySelectorAll('img').forEach((x) => x.remove());
+      box.querySelector('input').value = '';
+      el.hidden = true; box.querySelector('input').focus();
     },
     async send(f) {
       const d = formData(f), btn = f.querySelector('button[type=submit]'), err = f.querySelector('#err');
@@ -291,7 +307,7 @@ async function checkin() {
         body[k] = num(d[k]);
         if (body[k] === null ? k === 'weight_kg' : !(body[k] >= lo && body[k] <= hi)) { err.textContent = `${label} looks off: enter a number, for example ${eg}.`; f[k].focus(); return; }
       }
-      btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+      btn.disabled = true; btn.textContent = old ? 'Saving…' : 'Sending…'; err.textContent = '';
       try {
         const paths = {};
         for (const [k, file] of Object.entries(files)) {
@@ -300,16 +316,25 @@ async function checkin() {
           await q(sb.storage.from('checkins').upload(path, blob, { contentType: 'image/jpeg' }));
           paths['photo_' + k] = path;
         }
-        await q(sb.from('checkins').insert({
-          client_id: me().id, ...body,
+        const row = {
+          ...body,
           energy: +d.energy, sleep: +d.sleep, hunger: +d.hunger, adherence: +d.adherence, notes: d.notes.trim() || null, ...paths,
-        }));
+        };
+        if (old) {
+          for (const k of gone) if (!paths['photo_' + k]) row['photo_' + k] = null;
+          await q(sb.from('checkins').update(row).eq('id', old.id).select('id').single());
+          const unused = ['front', 'side', 'back'].filter((k) => has(k) && 'photo_' + k in row).map((k) => old['photo_' + k]);
+          if (unused.length) await q(sb.storage.from('checkins').remove(unused)).catch(() => toast('Saved, but the old photo couldn’t be deleted yet.'));
+          toast('Check-in updated');
+          return go('#/me/progress');
+        }
+        await q(sb.from('checkins').insert({ client_id: me().id, ...row }));
         mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
           ${mark('check', 112, 'go')}
           <div><h1 class="sm">Check-in sent</h1><p class="s" style="margin:6px 0 0">${coachName()} will review it and reply here. Nice work showing up.</p></div>
           <a class="btn primary" href="#/me/progress">See your progress</a><a class="btn ghost" href="#/me">Back to Today</a></div>`);
         confetti();
-      } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = `Send to ${coachName()}`; }
+      } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = sendLabel; }
     },
   });
 }
@@ -370,7 +395,7 @@ async function progress() {
   mount(html`<div class="page"><h1 style="padding:0 4px">Progress</h1>
     ${me().goal ? html`<div class="hero hero-ember"><div class="lab">Your goal</div><div class="big" style="margin-top:8px">${me().goal}</div></div>` : ''}
     ${blocks}
-    ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`<div class="row"><div class="grow"><div class="t">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div>${c.reviewed_at ? html`<div class="s">Reviewed by ${coachName()}</div>` : html`<div class="s">Waiting for ${coachName()}</div>`}</div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : ''}</div>`)}</div></div>` : html`<a href="#/me/checkin" style="color:inherit">${emptyState('empty-no-check-ins', 'Send your first check-in', 'It starts your weight chart and photos.')}</a>`}
+    ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`<a class="row" href="#/me/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div>${c.reviewed_at ? html`<div class="s">Reviewed by ${coachName()}</div>` : html`<div class="s">Waiting for ${coachName()}</div>`}</div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : ''}${chev()}</a>`)}</div></div>` : html`<a href="#/me/checkin" style="color:inherit">${emptyState('clip', 'Send your first check-in', 'It starts your weight chart and photos.')}</a>`}
   </div>${tabBar(tabs(0), 'progress')}`);
 }
 

@@ -39,17 +39,22 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
 
   const thread = document.getElementById('thread');
   const seen = new Set(msgs.map((m) => m.id));
-  let lastMsg = msgs[msgs.length - 1];
+  let left = false;
   function add(m) {
     if (seen.has(m.id)) return;
     seen.add(m.id);
     // Follow new messages, unless you have scrolled up to read older ones.
     const near = window.innerHeight + window.scrollY > document.body.scrollHeight - 160;
     document.getElementById('empty')?.remove();
-    thread.insertAdjacentHTML('beforeend', String(bubble(m, lastMsg, true)));
-    lastMsg = m;
+    const prev = msgs[msgs.length - 1];
+    msgs.push(m);
+    if (!prev || new Date(m.created_at) >= new Date(prev.created_at)) thread.insertAdjacentHTML('beforeend', String(bubble(m, prev, true)));
+    else { // an earlier message that arrived late: put it in its place
+      msgs.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      thread.innerHTML = msgs.map((x, i) => String(bubble(x, msgs[i - 1]))).join('');
+    }
     if (near || m.sender_id === meId) window.scrollTo(0, document.body.scrollHeight);
-    if (m.sender_id !== meId) markRead();
+    if (m.sender_id !== meId && !document.hidden) markRead();
   }
   const markRead = () => sb.from('messages').update({ read_at: new Date().toISOString() })
     .eq('client_id', clientId).neq('sender_id', meId).is('read_at', null).then(() => {});
@@ -61,8 +66,31 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
   box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 120) + 'px'; });
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); box.form.requestSubmit(); } });
 
+  // The live connection drops when a phone locks or loses signal, so also fetch anything it missed:
+  // when it connects again, when the app is back on screen or online, and every 30 seconds while the chat is open.
+  let synced = msgs[msgs.length - 1]?.created_at || null, busy = false;
+  async function catchUp() {
+    if (left || busy || document.hidden) return;
+    busy = true;
+    try {
+      let ask = sb.from('messages').select('*').eq('client_id', clientId);
+      if (synced) ask = ask.gte('created_at', new Date(new Date(synced) - 10000).toISOString()); // a little overlap, repeats are skipped
+      const rows = await q(ask.order('created_at', { ascending: false }).limit(300));
+      if (left) return;
+      if (rows.length) synced = rows[0].created_at;
+      rows.reverse().forEach(add);
+    } catch { /* still offline: the next try gets them */ } finally { busy = false; }
+  }
+  const onShow = () => { if (!document.hidden) { catchUp(); markRead(); } };
+  document.addEventListener('visibilitychange', onShow);
+  window.addEventListener('online', catchUp);
+  const poll = setInterval(catchUp, 30000);
   const ch = sb.channel('thread-' + clientId)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, (p) => add(p.new))
-    .subscribe();
-  onLeave(() => sb.removeChannel(ch));
+    .subscribe((status) => { if (status === 'SUBSCRIBED') catchUp(); });
+  onLeave(() => {
+    left = true; clearInterval(poll);
+    document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', catchUp);
+    sb.removeChannel(ch);
+  });
 }
