@@ -1,17 +1,15 @@
-import { html, mount, loading, toast, formData, num, waNumber, back, icons8Credit } from './ui.js';
-import { sb, state, link, configured, go, q, loadProfile } from './state.js';
+import { html, mount, loading, toast, formData, num, waNumber, back } from './ui.js';
+import { sb, state, link, configured, go, q, loadProfile, forgetPhotos } from './state.js';
 import * as client from './client.js';
 import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
+import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos } from './privacy.js';
 
 // ── auth & profile screens ──
 
 function welcome() {
-  mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 72px)">
-    <div style="display:flex;align-items:center;justify-content:space-between"><img src="icon-192.png" width="72" height="72" alt="" style="border-radius:20px">
-      <img src="assets/art/welcome-train-with-ania.webp" width="150" height="150" alt="" style="margin:-20px -8px -30px 0"></div>
-    <div><h1 style="font-size:40px;line-height:46px">Train with Ania</h1>
-    <p class="t" style="margin:8px 0 0;color:#3C3C43">Your workouts, check-ins and coach, in one place.</p></div>
+  mount(html`<div class="page notabs welcome">
+    <div class="shot"><h1>Train<br><span>with Ania</span></h1><p>Your workouts, check-ins and coach, in one place.</p></div>
     <form data-form="login" class="card pad" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Email</span><input class="in" name="email" type="email" autocomplete="email" required></label>
       <label class="field"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>
@@ -20,7 +18,6 @@ function welcome() {
       <button class="link" type="button" data-act="forgot" style="align-self:center">Forgot password?</button>
     </form>
     <a class="btn ghost" href="#/signup">I'm new: join with a code</a>
-    ${icons8Credit()}
   </div>`, {
     async login(f) {
       const d = formData(f), err = f.querySelector('#err');
@@ -53,6 +50,7 @@ function signup() {
       <label class="field"><span>Join code</span><input class="in" name="join_code" value="${code}" autocapitalize="characters" style="text-transform:uppercase"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">Create account</button>
+      <a class="link" href="#/privacy" style="align-self:center">How your data is used</a>
     </form>
   </div>`, {
     async signup(f) {
@@ -113,7 +111,7 @@ export function profileForm(first) {
   mount(html`<div class="page notabs">
     ${first ? '' : back('#/me', 'Today')}
     <div><h1 class="sm">${first ? 'Tell Ania about you' : 'Your details'}</h1>
-    <p class="s" style="margin:6px 0 0">Ania uses this to plan your training. Only she can see it.</p></div>
+    <p class="s" style="margin:6px 0 0">Ania uses this to plan your training. Other clients never see it.</p></div>
     <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
       <div class="card pad" style="display:flex;flex-direction:column;gap:14px">
         <label class="field"><span>Name</span><input class="in" name="full_name" value="${p.full_name}" required></label>
@@ -130,6 +128,7 @@ export function profileForm(first) {
       </div>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">${first ? 'Start training' : 'Save'}</button>
+      ${first ? '' : privacyCard()}
       ${first ? '' : html`<button class="btn danger" type="button" data-act="signout">Sign out</button>`}
     </form></div>`, {
     async save(f) {
@@ -149,13 +148,14 @@ export function profileForm(first) {
         toast('Saved'); go('#/me');
       } catch (e) { f.querySelector('#err').textContent = e.message; }
     },
+    async photos(el) { if (await togglePhotos()) el.closest('[data-privacy]').outerHTML = String(privacyCard()); },
     signout,
   });
 }
 
 export async function signout() {
   await sb.auth.signOut();
-  state.profile = null; state.coach = null;
+  state.profile = null; state.coach = null; forgetPhotos();
   go('#/');
 }
 
@@ -173,12 +173,15 @@ async function route() {
   if (parts[0] === 'new-password') return newPassword();
   if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } }
   const p = state.profile;
+  if (parts[0] === 'privacy') return privacyPage();
   if (!p) return parts[0] === 'signup' ? signup() : welcome();
   try {
     if (p.role === 'coach') {
       if (parts[0] !== 'coach') return go('#/coach');
       return await coach.route(parts.slice(1));
     }
+    if (parts[0] === 'delete') return deletePage();
+    if (needsConsent(p)) return consentPage(signout);
     if (!p.onboarded_at) return onboarding();
     if (parts[0] !== 'me') return go('#/me');
     if (parts[1] === 'profile') return profileForm(false);

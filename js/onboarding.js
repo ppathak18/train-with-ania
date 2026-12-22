@@ -1,7 +1,7 @@
 // Client onboarding: one question per screen, Typeform style.
 // Keyboard: Enter continues (Shift+Enter for a new line), letters pick options, Esc goes back.
 // Answers are kept on this device until the last step, so a reload carries on where it left off.
-import { html, raw, mount, waNumber, onLeave, toast, num, art, confetti, icon3d } from './ui.js';
+import { html, raw, mount, waNumber, onLeave, toast, num, confetti, icon3d, mark } from './ui.js';
 import { sb, state, go, q } from './state.js';
 
 const LETTERS = 'ABCDEFGHIJ';
@@ -16,13 +16,13 @@ const steps = [
   { id: 'experience', type: 'choice', q: 'How much training have you done before?',
     options: [['New to this', 'today', 'Never trained, or not for years'], ['Some experience', 'trend', 'I’ve trained on and off'], ['I train regularly', 'flame', 'Most weeks for 6+ months']] },
   { id: 'train_where', type: 'choice', q: 'Where will you train?',
-    options: [['At a gym', 'dumbbell'], ['At home', 'today'], ['Both', 'sparkle'], ['Outdoors', 'bolt']] },
+    options: [['At a gym', 'dumbbell'], ['At home', 'home'], ['Both', 'sparkle'], ['Outdoors', 'sun']] },
   { id: 'days', type: 'days', q: 'Which days can you usually train?', sub: 'Choose as many as you like.', required: true },
   { id: 'time_of_day', type: 'choice', q: 'And what time of day suits you best?',
-    options: [['Early morning', 'today'], ['Midday', 'today'], ['Evening', 'today'], ['It changes', 'trend']] },
-  { id: 'body', type: 'body', q: 'Your starting point', sub: 'Only Ania sees this. It sets the start of your progress chart.' },
-  { id: 'diet_pref', type: 'choice', q: 'How do you eat?', options: [['Vegetarian', 'sparkle'], ['Eggetarian', 'sparkle'], ['Non-vegetarian', 'sparkle'], ['Vegan', 'sparkle']] },
-  { id: 'has_injury', type: 'choice', q: 'Any injuries, pain or health conditions Ania should know about?', options: [['No, all good', 'trophy'], ['Yes', 'bell']] },
+    options: [['Early morning', 'bell'], ['Midday', 'sun'], ['Evening', 'moon'], ['It changes', 'today']] },
+  { id: 'body', type: 'body', q: 'Your starting point', sub: 'For Ania’s planning. It sets the start of your progress chart.' },
+  { id: 'diet_pref', type: 'choice', q: 'How do you eat?', options: [['Vegetarian', 'bowl'], ['Eggetarian', 'bowl'], ['Non-vegetarian', 'bowl'], ['Vegan', 'bowl']] },
+  { id: 'has_injury', type: 'choice', q: 'Any injuries, pain or health conditions Ania should know about?', options: [['No, all good', 'check'], ['Yes', 'bell']] },
   { id: 'injuries', type: 'textarea', q: 'What should Ania work around?', sub: 'For example: “left knee hurts on deep squats”, or a condition your doctor mentioned.', ph: 'Type your answer here…', required: true, when: (a) => a.has_injury === 'Yes' },
   { id: 'phone', type: 'text', q: 'Last one: your phone number, for WhatsApp?', sub: 'Optional. Start with your country code, like +31. Ania uses it only for quick check-ins.', ph: '+31 6 1234 5678', input: 'tel', auto: 'tel', optional: true },
   { id: 'review', type: 'review' },
@@ -93,22 +93,21 @@ function render(dir) {
 }
 
 const num_ = (n) => html`<span class="ob-num">${n}${raw('<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>')}</span>`;
-const ok = (label = 'OK') => html`<div class="ob-ok"><button class="btn primary" type="submit" style="width:auto;padding:0 26px">${label} ${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>')}</button>
+const ok = (label = 'OK') => html`<div class="ob-ok"><button class="btn primary" type="submit" style="width:auto;padding:0 26px">${label} ${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>')}</button>
   <span class="ob-hint">press <b>Enter ↵</b></span></div>`;
 const err = () => html`<p class="ob-err" id="ob-err" role="alert"></p>`;
 
 function body(s, title, n) {
   const a = answers;
   if (s.type === 'intro') return html`
-    <div style="display:flex;justify-content:center">${art('welcome-train-with-ania', 190)}</div>
-    <h1 class="ob-q" style="text-align:center">Let’s build your plan${a.full_name ? html`, ${first(a)}` : ''}</h1>
-    <p class="ob-sub" style="text-align:center">A few quick questions so Ania can shape your training around your goal, your week and your body.</p>
+    <h1 class="ob-q" style="font-size:clamp(40px,12.6vw,54px);line-height:1.02">Let’s build your plan${a.full_name ? html`, ${first(a)}` : ''}</h1>
+    <p class="ob-sub">A few quick questions so Ania can shape your training around your goal, your week and your body.</p>
     <ul class="ob-perks">
       <li>${icon3d('today', 26)}<span>Takes about 2 minutes</span></li>
-      <li>${icon3d('people', 26)}<span>Only Ania sees your answers</span></li>
+      <li>${icon3d('people', 26)}<span>Other clients never see your answers</span></li>
       <li>${icon3d('chat', 26)}<span>You can change them any time</span></li>
     </ul>
-    <div class="ob-ok" style="justify-content:center"><button class="btn primary" type="submit" style="width:auto;padding:0 30px">Let’s go</button><span class="ob-hint">press <b>Enter ↵</b></span></div>`;
+    <div class="ob-ok"><button class="btn primary" type="submit" style="width:auto;padding:0 34px">Let’s go</button><span class="ob-hint">press <b>Enter ↵</b></span></div>`;
 
   if (s.type === 'review') {
     const rows = summary();
@@ -117,10 +116,10 @@ function body(s, title, n) {
       <p class="ob-sub">Tap anything to change it.</p>
       <div class="card">${rows.map(([id, k, v]) => html`<button type="button" class="row" data-act="edit" data-id="${id}" style="align-items:flex-start;cursor:pointer">
         <div class="s" style="width:96px;flex:none">${k}</div><div class="grow t" style="font-size:16px">${v || html`<span class="s">Skipped</span>`}</div>
-        <span class="xs" style="color:var(--accent);font-weight:600">Edit</span></button>`)}</div>
+        <span class="xs" style="color:var(--accent-text);font-weight:500">Edit</span></button>`)}</div>
       ${err()}
       <button class="btn primary" type="button" data-act="finish">Send to Ania and start</button>
-      <p class="xs" style="text-align:center;margin:0">Only Ania can see your answers.</p>`;
+      <p class="xs" style="text-align:center;margin:0">Other clients never see your answers.</p>`;
   }
 
   const head = html`<label class="ob-qwrap" for="ob-in">${n ? num_(n) : ''}<span><span class="ob-q">${title}${s.required ? raw('<span class="ob-req" aria-hidden="true"> *</span>') : ''}</span>
@@ -139,7 +138,7 @@ function body(s, title, n) {
     <div class="ob-opts" role="radiogroup" aria-label="${title}">${s.options.map(([label, ic, hint], i) => html`
       <button type="button" class="ob-opt" role="radio" aria-checked="${a[s.id] === label}" data-act="pick" data-v="${label}">
         <kbd>${LETTERS[i]}</kbd>${icon3d(ic, 26)}<span class="grow"><span style="display:block">${label}</span>${hint ? html`<span class="xs">${hint}</span>` : ''}</span>
-        ${a[s.id] === label ? raw('<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C4410C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>') : ''}
+        ${a[s.id] === label ? raw('<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>') : ''}
       </button>`)}</div>${err()}`;
 
   if (s.type === 'days') {
@@ -262,7 +261,7 @@ async function finish(btn) {
 function done() {
   const coach = (state.coach && state.coach.full_name) || 'Ania';
   mount(html`<div class="ob"><div class="ob-step" style="align-items:center;text-align:center;justify-content:center;min-height:90dvh">
-    ${art('success-check-in-sent', 200)}
+    ${mark('check', 112, 'go')}
     <h1 class="ob-q" style="text-align:center">You’re in, ${first(answers)}!</h1>
     <p class="ob-sub" style="text-align:center">${coach} has your answers and will build your first workout. You’ll get a message here when it’s ready.</p>
     <a class="btn primary" href="#/me" style="width:auto;padding:0 30px">Go to Today</a>

@@ -49,6 +49,7 @@ export async function loadProfile() {
 }
 
 const urlCache = new Map();
+export const forgetPhotos = () => urlCache.clear();
 export async function photoUrl(path) {
   if (!path) return null;
   if (urlCache.has(path)) return urlCache.get(path);

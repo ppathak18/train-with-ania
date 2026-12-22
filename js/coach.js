@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, art, emptyState, icon3d, icons8Credit } from './ui.js';
+import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark } from './ui.js';
 import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { chatView } from './chat.js';
@@ -77,31 +77,27 @@ async function today() {
     </div>
 
     <section class="hero" aria-label="Your coaching this week">
-      <div style="display:flex;align-items:center;gap:18px">
-        ${ring(avg == null ? 0 : avg / 100, { size: 96, stroke: 10, color: '#FF7A3D', track: 'rgba(255,255,255,.14)', label: avg == null ? 'No score yet' : `Average client score ${avg} out of 100`, inner: `<b style="font-size:26px;color:#fff">${avg ?? '–'}</b><br><span style="font-size:11px;color:#D9CFC9">avg score</span>` })}
-        <div class="grow" style="display:flex;flex-direction:column;gap:4px">
-          <div class="lab">This week</div>
-          <div class="big" style="font-size:24px;line-height:30px">${doneThis} workout${doneThis === 1 ? '' : 's'} done</div>
-          <div class="dim">${plannedThis ? `of ${plannedThis} planned · ` : ''}<span style="color:${delta >= 0 ? '#8BE3A5' : '#FF9AA8'};font-weight:600">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}</span> vs last week</div>
-        </div>
-      </div>
-      ${scored.length ? html`<div style="margin-top:16px;display:flex;flex-direction:column;gap:8px">
+      <div class="lab">Average client score</div>
+      <div class="score" style="margin-top:14px"><span class="num">${avg ?? '–'}</span>
+        <div class="grow"><div class="big" style="font-size:22px">${doneThis} workout${doneThis === 1 ? '' : 's'} done this week</div>
+          <div class="dim" style="margin-top:6px">${plannedThis ? `${plannedThis} planned · ` : ''}${delta === 0 ? 'same as last week' : `${Math.abs(delta)} ${delta > 0 ? 'more' : 'fewer'} than last week`}</div></div></div>
+      ${scored.length ? html`<div style="margin-top:22px;display:flex;flex-direction:column;gap:8px">
         <div class="band" style="background:rgba(255,255,255,.12)" role="img" aria-label="${band.on} on track, ${band.watch} to watch, ${band.risk} at risk">
-          <span style="width:${(band.on / scored.length) * 100}%;background:#5CC47E"></span><span style="width:${(band.watch / scored.length) * 100}%;background:#FFB020"></span><span style="width:${(band.risk / scored.length) * 100}%;background:#FF5C72"></span></div>
-        <div class="legend" style="color:#D9CFC9"><span><i style="background:#5CC47E"></i>${band.on} on track</span><span><i style="background:#FFB020"></i>${band.watch} watch</span><span><i style="background:#FF5C72"></i>${band.risk} at risk</span></div>
+          <span style="width:${(band.on / scored.length) * 100}%;background:#5DCE40"></span><span style="width:${(band.watch / scored.length) * 100}%;background:#F5C65B"></span><span style="width:${(band.risk / scored.length) * 100}%;background:#FF8A8A"></span></div>
+        <div class="legend" style="color:#fff"><span><i style="background:#5DCE40"></i>${band.on} on track</span><span><i style="background:#F5C65B"></i>${band.watch} watch</span><span><i style="background:#FF8A8A"></i>${band.risk} at risk</span></div>
       </div>` : ''}
     </section>
 
     <div class="kpis">
-      <a class="kpi" href="#/coach/clients" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('people', 26)}</span><b>${active.length}</b><span class="xs">Active clients</span></a>
-      <div class="kpi" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('clip', 26)}</span><b>${stats.reduce((a, s) => a + s.pendingCheckins.length, 0)}</b><span class="xs">Check-ins to review</span></div>
-      <a class="kpi" href="#/coach/messages" style="position:relative"><span style="position:absolute;right:10px;top:10px">${icon3d('chat', 26)}</span><b>${badge}</b><span class="xs">Unread messages</span></a>
+      <a class="kpi" href="#/coach/clients"><b>${active.length}</b><span class="xs">Active clients</span></a>
+      <div class="kpi"><b>${stats.reduce((a, s) => a + s.pendingCheckins.length, 0)}</b><span class="xs">Check-ins to review</span></div>
+      <a class="kpi" href="#/coach/messages"><b>${badge}</b><span class="xs">Unread messages</span></a>
     </div>
 
-    <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">${icon.sparkle({ size: 14, stroke: '#6E6E73' })}Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
+    <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
       ${ins.length ? html`${insightRows(showAll ? ins : ins.slice(0, 6), { showWho: true })}
         ${ins.length > 6 ? html`<button class="link" data-act="more" style="display:block;margin:6px auto 0">${showAll ? 'Show fewer' : `Show all ${ins.length}`}</button>` : ''}`
-      : emptyState('empty-all-caught-up', 'All caught up', 'Nothing needs you right now. Nice.')}
+      : emptyState('check', 'All caught up', 'Nothing needs you right now. Nice.')}
     </div>
 
     <div><h2 class="sh">Training today · ${todays.length}</h2>
@@ -109,12 +105,10 @@ async function today() {
         <a class="row" href="#/coach/workout/${w.id}">${avatar(name[w.client_id]?.full_name, w.client_id, 36)}<div class="grow"><div class="t">${name[w.client_id]?.full_name || 'Client'}</div><div class="s">${w.title}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : html`<span class="pill acc">Planned</span>`}</a>`)}</div>`
       : html`<div class="card pad s">Nothing scheduled for today.</div>`}</div>
 
-    ${data.people.length ? '' : html`<div class="hero hero-ember" style="display:flex;flex-direction:column;align-items:flex-start">${art('empty-no-clients', 110)}<div class="big" style="font-size:22px">Invite your first client</div><div class="dim" style="color:#FFE3D3;margin:4px 0 12px">Share your link on WhatsApp. They join in a minute.</div><a class="btn" href="#/coach/settings" style="background:#fff;color:var(--accent)">Get invite link</a></div>`}
+    ${data.people.length ? '' : html`<div class="hero hero-ember" style="display:flex;flex-direction:column;align-items:flex-start">${mark('people', 56)}<div class="big" style="font-size:22px">Invite your first client</div><div class="dim" style="margin:4px 0 12px">Share your link on WhatsApp. They join in a minute.</div><a class="btn" href="#/coach/settings" style="background:#fff;color:var(--on-light)">Get invite link</a></div>`}
   </div>${bar('today')}`, { more() { showAll = !showAll; draw(true); document.querySelector('[data-act=more]')?.focus({ preventScroll: true }); } }, { keep });
   draw();
 }
-
-const allDoneArt = () => raw(`<svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" style="flex:none"><circle cx="28" cy="28" r="26" fill="#E6F4EA"/><path d="M17 29l7 7 15-16" stroke="#1B7F3B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
 
 const scoreRing = (s, size = 44) => {
   const b = scoreBand(s.score);
@@ -132,18 +126,18 @@ async function clients() {
     document.getElementById('list').innerHTML = list.length ? String(html`<div class="card">${list.map((s) => { const b = scoreBand(s.score); return html`
       <a class="row" href="#/coach/client/${s.p.id}">${avatar(s.p.full_name, s.p.id)}<div class="grow"><div class="t">${s.p.full_name || s.p.email}</div>
       <div class="s">${!s.p.onboarded_at ? 'Hasn’t filled in the form yet' : `${s.weekDone}/${s.weekPlanned} this week · active ${s.idle == null ? 'not yet' : s.idle === 0 ? 'today' : s.idle + 'd ago'}`}</div></div>
-      <div style="display:flex;flex-direction:column;align-items:center;gap:2px">${scoreRing(s, 40)}<span style="font-size:11px;font-weight:700;color:${b.color}">${b.label}</span></div></a>`; })}</div>`)
-      : String(emptyState('empty-no-clients', 'No clients here', 'Invite someone from Settings.'));
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px">${scoreRing(s, 40)}<span style="font-size:12px;font-weight:500;color:${b.color}">${b.label}</span></div></a>`; })}</div>`)
+      : String(emptyState('people', 'No clients here', 'Invite someone from Settings.'));
   };
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px"><h1>Clients</h1>
-      <a href="#/coach/settings" class="chip" style="background:var(--accent);color:#fff;height:38px">${icon.plus({ size: 16, stroke: '#fff' })}&nbsp;Invite</a></div>
+      <a href="#/coach/settings" class="chip light" style="height:44px;padding:0 18px">${icon.plus({ size: 16 })}&nbsp;Invite</a></div>
     <input class="in" type="search" placeholder="Search clients" aria-label="Search clients" id="search">
     <div class="seg" role="radiogroup" aria-label="Show">${[['active', 'Active'], ['paused', 'Paused'], ['all', 'All · ' + stats.length]].map(([v, l]) => html`
       <label><input type="radio" name="f" value="${v}" data-change="filter" ${v === 'active' ? 'checked' : ''}><span>${l}</span></label>`)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
       <span class="xs">Score = workouts done, sets logged, check-ins and activity over 2 weeks</span>
-      <select class="chip" data-change="sort" aria-label="Sort clients" style="background:var(--fill);color:#1C1C1E"><option value="attention">Needs attention</option><option value="name">Name</option></select>
+      <select class="chip" data-change="sort" aria-label="Sort clients" style="background:var(--fill);color:var(--ink)"><option value="attention">Needs attention</option><option value="name">Name</option></select>
     </div>
     <div id="list"></div>
   </div>${bar('clients')}`, { filter(el) { filter = el.value; draw(); }, sort(el) { sort = el.value; draw(); } });
@@ -170,16 +164,16 @@ async function clientPage(id) {
       <div class="grow"><h1 class="sm">${p.full_name || p.email}</h1><div class="s">${p.goal || 'No goal yet'}</div></div></div>
     <div class="btns">
       <a class="btn ghost" href="#/coach/chat/${p.id}">${icon.chat({ size: 18 })} Message</a>
-      <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18, stroke: '#fff' })} Workout</a>
+      <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18 })} Workout</a>
     </div>
 
     <section class="card pad" style="display:flex;flex-direction:column;gap:14px" aria-label="Score">
       <div style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
-        <div class="grow"><div class="t" style="font-weight:700;color:${b.color}">${b.label}</div>
+        <div class="grow"><div class="t" style="font-weight:500;color:${b.color}">${b.label}</div>
         <div class="s">${s.score == null ? 'A score appears after their first planned week.' : 'Last 2 weeks. Tap the advice below to act.'}</div></div></div>
       ${s.parts.map((x) => html`<div style="display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center">
-        <span class="xs" style="font-weight:600">${x.label}</span>
-        <div class="band"><span style="width:${x.v == null ? 0 : Math.round(x.v * 100)}%;background:${x.v == null ? '#D1D1D6' : x.v >= 0.8 ? '#1B7F3B' : x.v >= 0.5 ? '#E08A00' : '#C4001A'}"></span></div>
+        <span class="xs" style="font-weight:500">${x.label}</span>
+        <div class="band"><span style="width:${x.v == null ? 0 : Math.round(x.v * 100)}%;background:${x.v == null ? '#6C777C' : x.v >= 0.8 ? '#5DCE40' : x.v >= 0.5 ? '#F5C65B' : '#FF8A8A'}"></span></div>
         <span class="xs">${x.detail}</span></div>`)}
     </section>
 
@@ -190,7 +184,7 @@ async function clientPage(id) {
     ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`
       <a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${c.weight_kg ? c.weight_kg + ' kg' : ''}${c.adherence ? ` · plan ${c.adherence}/5` : ''}</div></div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : html`<span class="pill acc">To review</span>`}${chev()}</a>`)}</div></div>` : ''}
     <div><h2 class="sh">About</h2><div class="card">${info.map(([k, v]) => html`<div class="row" style="align-items:flex-start"><div class="s" style="width:104px;flex:none">${k}</div><div class="grow t" style="font-size:15px;line-height:20px;white-space:pre-wrap">${v}</div></div>`)}
-      ${wa ? html`<a class="row" href="${wa}" target="_blank" rel="noopener"><div class="grow t" style="color:var(--accent)">Open WhatsApp</div></a>` : p.phone ? html`<div class="row s">To open WhatsApp from here, ask for the number with its country code, like +31.</div>` : ''}</div></div>
+      ${wa ? html`<a class="row" href="${wa}" target="_blank" rel="noopener"><div class="grow t" style="color:var(--green-text)">Open WhatsApp</div></a>` : p.phone ? html`<div class="row s">To open WhatsApp from here, ask for the number with its country code, like +31.</div>` : ''}</div></div>
     <form data-form="notes"><h2 class="sh">Your private notes</h2>
       <textarea class="in" name="coach_notes" style="min-height:110px" aria-label="Your private notes" placeholder="Only you see these">${saved[0]?.notes || ''}</textarea>
       <button class="btn ghost" type="submit" style="margin-top:10px">Save notes</button></form>
@@ -235,7 +229,7 @@ async function builder(clientId) {
         <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" placeholder="Focus for today, how it should feel"></textarea></label>
       </div>
       <div id="items" style="display:flex;flex-direction:column;gap:12px"></div>
-      <button type="button" class="btn ghost" data-act="add" style="border:1.5px dashed var(--accent)">${icon.plus({ size: 18 })} Add exercise</button>
+      <button type="button" class="btn ghost" data-act="add" style="border:1px dashed var(--edge-strong)">${icon.plus({ size: 18 })} Add exercise</button>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">Save and send to client</button>
     </form></div>`, {
@@ -277,7 +271,7 @@ async function workoutPage(id) {
     <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)} · ${w.completed_at ? 'Finished ' + fmtDay(w.completed_at) + ' ' + fmtTime(w.completed_at) : 'Not finished'}</div><h1 class="sm">${w.title}</h1></div>
     ${w.note ? html`<div class="note">${w.note}</div>` : ''}
     ${w.workout_items.sort((a, b) => a.position - b.position).map((it) => { const ls = logs.filter((l) => l.item_id === it.id); return html`
-      <div class="card pad"><div class="t" style="font-weight:600">${it.exercise}</div><div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
+      <div class="card pad"><div class="t" style="font-weight:500">${it.exercise}</div><div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
       <div class="xs" style="margin-top:6px">${ls.length ? 'Logged: ' + ls.map((l) => `${l.kg ?? '–'} kg × ${l.reps ?? '–'}`).join(', ') : 'Nothing logged'}</div></div>`; })}
     <button class="btn danger" data-act="del">Delete workout</button>
   </div>`, {
@@ -296,9 +290,9 @@ async function checkinPage(id) {
   mount(html`<div class="page notabs">
     ${back('#/coach/client/' + c.client_id, c.profiles?.full_name || 'Client')}
     <div style="padding:0 4px"><div class="kicker">Check-in · ${fmtDay(c.created_at)}</div><h1 class="sm">${c.profiles?.full_name}</h1></div>
-    <div class="card">${rows.map(([k, v, u, p]) => html`<div class="row"><div class="grow t">${k}</div><span class="t" style="font-weight:600">${v} ${u}</span>${p != null ? html`<span class="xs">${delta(Number(v), Number(p))}</span>` : ''}</div>`)}</div>
+    <div class="card">${rows.map(([k, v, u, p]) => html`<div class="row"><div class="grow t">${k}</div><span class="t" style="font-weight:500">${v} ${u}</span>${p != null ? html`<span class="xs">${delta(Number(v), Number(p))}</span>` : ''}</div>`)}</div>
     ${urls.some(Boolean) ? html`<div class="photos">${urls.map((u, i) => html`<div class="photo">${u ? html`<a href="${u}" target="_blank" rel="noopener" style="display:contents"><img src="${u}" alt="${['Front', 'Side', 'Back'][i]} photo"></a>` : html`<span>No ${['front', 'side', 'back'][i]}</span>`}</div>`)}</div>` : ''}
-    ${c.notes ? html`<div class="card pad"><div class="xs" style="font-weight:600">From ${c.profiles?.full_name?.split(' ')[0]}</div><p class="t" style="margin:4px 0 0;white-space:pre-wrap">${c.notes}</p></div>` : ''}
+    ${c.notes ? html`<div class="card pad"><div class="xs" style="font-weight:500">From ${c.profiles?.full_name?.split(' ')[0]}</div><p class="t" style="margin:4px 0 0;white-space:pre-wrap">${c.notes}</p></div>` : ''}
     <form data-form="reply" style="display:flex;flex-direction:column;gap:10px">
       <label class="field"><span>Your feedback</span><textarea class="in" name="reply" style="min-height:120px" placeholder="What went well, what to change this week" required>${c.coach_reply || ''}</textarea></label>
       <button class="btn primary" type="submit">${c.reviewed_at ? 'Update feedback' : 'Send feedback'}</button>
@@ -324,7 +318,7 @@ async function inbox() {
   const sorted = [...people].sort((a, b) => (latest[b.id]?.created_at || '').localeCompare(latest[a.id]?.created_at || ''));
   mount(html`<div class="page"><h1 style="padding:0 4px">Messages</h1>
     ${sorted.length ? html`<div class="card">${sorted.map((p) => { const m = latest[p.id]; return html`
-      <a class="row" href="#/coach/chat/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t" style="${unread[p.id] ? 'font-weight:600' : ''}">${p.full_name || p.email}</span>${m ? html`<span class="xs">${fmtDay(m.created_at)}</span>` : ''}</div>
+      <a class="row" href="#/coach/chat/${p.id}">${avatar(p.full_name, p.id)}<div class="grow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t" style="${unread[p.id] ? 'font-weight:500' : ''}">${p.full_name || p.email}</span>${m ? html`<span class="xs">${fmtDay(m.created_at)}</span>` : ''}</div>
       <div class="s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m ? (m.sender_id === meId() ? 'You: ' : '') + m.body : 'No messages yet'}</div></div>${unread[p.id] ? html`<span class="pill acc">${unread[p.id]}</span>` : ''}</a>`; })}</div>` : emptyState('empty-no-messages', 'No messages yet', 'Chats with your clients will show here.')}
   </div>${bar('messages')}`);
 }
@@ -337,18 +331,18 @@ async function settings() {
     <div><h2 class="sh">Invite clients</h2><div class="card pad" style="display:flex;flex-direction:column;gap:12px">
       <p class="s" style="margin:0">Send this link to a new client. It fills in your join code for them.</p>
       <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--fill)">${link()}</div>
-      <div class="btns"><button class="btn ghost" data-act="copy" style="border:1px solid var(--line)">Copy link</button>
+      <div class="btns"><button class="btn ghost" data-act="copy" style="">Copy link</button>
       <a class="btn primary" id="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Join my coaching app: ' + link())}">WhatsApp</a></div>
     </div></div>
     <form data-form="code"><h2 class="sh">Join code</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="join_code" value="${s.join_code}" required minlength="4" style="text-transform:uppercase" aria-label="Join code">
       <p class="xs" style="margin:0">Change it to stop old links from working. People who already joined stay.</p>
-      <button class="btn ghost" type="submit" style="border:1px solid var(--line)">Save code</button></div></form>
+      <button class="btn ghost" type="submit" style="">Save code</button></div></form>
     <form data-form="name"><h2 class="sh">Your name in the app</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="full_name" value="${state.profile.full_name}" required aria-label="Your name">
-      <button class="btn ghost" type="submit" style="border:1px solid var(--line)">Save name</button></div></form>
+      <button class="btn ghost" type="submit" style="">Save name</button></div></form>
+    <a class="link" href="#/privacy" style="align-self:center">Privacy notice for clients</a>
     <button class="btn danger" data-act="signout">Sign out</button>
-    ${icons8Credit()}
   </div>${bar('settings')}`, {
     async copy() { await navigator.clipboard.writeText(link()); toast('Link copied'); },
     async code(f) {

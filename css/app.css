@@ -95,9 +95,5 @@ textarea.in{height:auto;min-height:88px;padding:12px 14px;resize:vertical;line-h
 .restbar{position:fixed;left:50%;transform:translateX(-50%);width:min(456px,calc(100% - 24px));bottom:calc(env(safe-area-inset-bottom) + 14px);border-radius:22px;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:10px;z-index:6;background:#1F1A17;color:#fff}
 .progress{position:sticky;top:0;z-index:4;height:4px;background:#E3E3E8;margin:0 -16px}
 .progress>i{display:block;height:4px;background:var(--accent);transition:width .3s}
-.hero-photo{background:linear-gradient(90deg,#1F1A17 42%,rgba(31,26,23,.55) 68%,rgba(31,26,23,0) 100%),url(../assets/strength.webp) right center/cover no-repeat,#1F1A17;min-height:220px}
-.hero-photo .lab{color:#FF9A66}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-img[src*="assets/art/"]{mix-blend-mode:multiply}
-.hero img[src*="assets/art/"]{mix-blend-mode:normal;background:#fff;border-radius:50%}
 .restbar[hidden]{display:none}

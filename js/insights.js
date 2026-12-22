@@ -97,10 +97,10 @@ export function computeClient(p, data) {
     upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
 }
 
-export const scoreBand = (s) => s == null ? { label: 'New', color: '#6E6E73', soft: '#EFEFF4' }
-  : s >= 80 ? { label: 'On track', color: '#1B7F3B', soft: '#E6F4EA' }
-  : s >= 50 ? { label: 'Watch', color: '#9A5200', soft: '#FFF1D6' }
-  : { label: 'At risk', color: '#C4001A', soft: '#FDE7EA' };
+export const scoreBand = (s) => s == null ? { label: 'New', color: '#BBC8CF', soft: 'rgba(255,255,255,.12)' }
+  : s >= 80 ? { label: 'On track', color: '#86E36C', soft: 'rgba(93,206,64,.18)' }
+  : s >= 50 ? { label: 'Watch', color: '#F5C65B', soft: 'rgba(245,198,91,.18)' }
+  : { label: 'At risk', color: '#FF8A8A', soft: 'rgba(255,138,138,.18)' };
 
 const chat = (id, text) => `#/coach/chat/${id}?text=${encodeURIComponent(text)}`;
 

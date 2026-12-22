@@ -1,4 +1,4 @@
-import { html, mount, toast, icon, back, avatar, fmtDay, fmtTime, onLeave } from './ui.js';
+import { html, mount, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
 import { sb, state, q } from './state.js';
 
 // One chat thread per client. Used by both the client and Ania.
@@ -14,13 +14,13 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     return html`${gap ? html`<div class="when">${day} · ${fmtTime(m.created_at)}</div>` : ''}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
   };
 
-  mount(html`<div style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(249,249,251,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--line)">
-      <a href="${backHref}" aria-label="Back" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-12px;color:var(--accent)">${icon.back()}</a>
+  mount(html`<div style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(0,5,4,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)">
+      <a href="${backHref}" aria-label="Back" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-12px;color:var(--ink)">${icon.back()}</a>
       ${avatar(title, clientId, 40)}
-      <div class="grow"><h1 style="font-size:17px;line-height:22px;font-weight:600">${title}</h1>${subtitle ? html`<div class="xs">${subtitle}</div>` : ''}</div>
+      <div class="grow"><h1 style="font-size:20px;line-height:24px">${title}</h1>${subtitle ? html`<div class="xs">${subtitle}</div>` : ''}</div>
     </div>
     <div class="chat" id="thread" role="log">
-      ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<div id="empty" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 0"><img src="assets/art/empty-no-messages.webp" width="150" height="150" alt=""><p class="s">No messages yet. Say hello!</p></div>`}
+      ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<div id="empty" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 0">${mark('chat', 72)}<p class="s">No messages yet. Say hello!</p></div>`}
     </div>
     <form data-form="send" class="composer glass">
       <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title}" id="box">${prefill}</textarea>

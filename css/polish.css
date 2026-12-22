@@ -4,12 +4,7 @@
    Motion rules: transform and opacity only, ease-out, under 300ms for everyday actions;
    anything longer is kept for rare moments (finishing a workout, sending a check-in). */
 
-:root{
-  --muted:#5F5650;            /* warm grey, 4.5:1 or better even over the glow */
-  --accent-text:#A83508;      /* accent for words; --accent stays for fills */
-  --fill:rgba(120,84,60,.13); /* warm replacement for the cold iOS greys */
-  --ease:cubic-bezier(.22,1,.36,1);
-}
+:root{--ease:cubic-bezier(.22,1,.36,1)}
 
 /* ── Touch: no grey flash, no double-tap delay, no selecting button labels ── */
 html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -22,21 +17,11 @@ p,.s{text-wrap:pretty}
 .kpi b,.stat b,.pill,.sets input,.badge,#count,.ring-n{font-variant-numeric:tabular-nums}
 h1:focus{outline:none} /* focused by script after a page change, so screen readers announce it */
 
-/* ── Contrast ── */
-.sh,.ob-count,.ob-hint,.ob-unit b{color:var(--muted)}
-.link,.back,.btn.ghost,.tab[aria-current=page],.ob-num,.ob-req,.ob-back{color:var(--accent-text)}
-.tab{color:#4F4844;font-size:11px}
-.btn.primary{background:linear-gradient(180deg,#CB4711,#B93B09)}
-.msg.me{background:linear-gradient(180deg,#CB4711,#C4410C)}
-.hero-ember{background:linear-gradient(135deg,#C4410C,#9C3005)}
-.ob-in::placeholder{color:rgba(138,59,0,.6)}
-.seg,.tick i,.band,.photo{background:var(--fill)}
-.seg span{height:40px}
+.seg span{height:44px}
 
 /* ── Focus: one clear ring, instant, keyboard only ── */
 :focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .row:focus-visible,.kpi:focus-visible{outline-offset:-3px}
-.restbar :focus-visible{outline-color:#fff}
 .photo:focus-within{outline:2px solid var(--accent-ink);outline-offset:2px}
 .composer:focus-within{outline:2px solid var(--accent);outline-offset:0}
 .composer textarea:focus-visible{outline:none}
@@ -49,12 +34,12 @@ h1:focus{outline:none} /* focused by script after a page change, so screen reade
 .btn.primary:not(:disabled):active{transform:scale(.96)}
 .send:active,.ob-back:active,.tick:active i{transform:scale(.95)}
 a.hero:active{filter:brightness(.92)}
-a.row:active,button.row:active,a.kpi:active{background-color:rgba(196,65,12,.1)}
-.tab:active .i8{opacity:.6}
+a.row:active,button.row:active,a.kpi:active{background-color:rgba(255,255,255,.09)}
+.tab:active svg{opacity:.6}
 @media (hover:hover) and (pointer:fine){
-  a.row:hover,button.row:hover{background-color:rgba(255,255,255,.45)}
-  .btn.ghost:hover,.btn.danger:hover{background-color:rgba(255,255,255,.85)}
-  .ob-opt:hover,.ob-day:hover{border-color:rgba(196,65,12,.45)}
+  a.row:hover,button.row:hover{background-color:rgba(255,255,255,.04)}
+  .btn.ghost:hover,.btn.danger:hover{background-color:rgba(255,255,255,.12)}
+  .ob-opt:not([aria-checked=true]):hover,.ob-day:not([aria-pressed=true]):hover{background-color:rgba(255,255,255,.13)}
 }
 /* Small pills keep their look but get a full-size tap area */
 .chip{position:relative;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -64,8 +49,8 @@ a.row:active,button.row:active,a.kpi:active{background-color:rgba(196,65,12,.1)}
 .btn{position:relative}
 .btn[aria-busy=true]{opacity:1;cursor:progress;animation:lblout .15s .3s both}
 .btn[aria-busy=true]::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;
-  border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;opacity:0;animation:fadein .15s .3s forwards,spin .7s linear infinite}
-.btn.ghost[aria-busy=true]::after,.btn.danger[aria-busy=true]::after{border-color:rgba(168,53,8,.25);border-top-color:var(--accent-text)}
+  border:2.5px solid rgba(9,9,10,.25);border-top-color:var(--on-light);opacity:0;animation:fadein .15s .3s forwards,spin .7s linear infinite}
+.btn.ghost[aria-busy=true]::after,.btn.danger[aria-busy=true]::after{border-color:rgba(255,255,255,.3);border-top-color:#fff}
 @keyframes lblout{to{color:transparent}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes fadein{to{opacity:1}}
@@ -113,3 +98,14 @@ a.row:active,button.row:active,a.kpi:active{background-color:rgba(196,65,12,.1)}
   .ob-bar>i{transition:none}
 }
 @media (forced-colors:active){.tick[aria-pressed=true] i,.seg input:checked+span{outline:2px solid Highlight}}
+
+/* Privacy notice and consent */
+.legal{display:flex;flex-direction:column;gap:20px;font-size:16px;line-height:23px}
+.legal h2{font-size:17px;line-height:22px;font-weight:700;margin:0 0 6px}
+.legal p{margin:0 0 8px}.legal p:last-child{margin-bottom:0}
+.legal ul{margin:0 0 8px;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.legal a{color:var(--accent-text)}
+.consent{display:flex;gap:14px;align-items:flex-start;padding:10px 0;cursor:pointer}
+.consent+.consent{border-top:1px solid var(--line)}
+.consent input{flex:none;width:26px;height:26px;margin:0;accent-color:var(--accent-text)}
+.consent b,.consent .s{display:block}.consent .s{margin-top:2px}

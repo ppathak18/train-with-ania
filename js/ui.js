@@ -62,7 +62,7 @@ export function mount(view, handlers = {}, { keep = false } = {}) {
   // Tell the browser tab and screen readers which page this is.
   const h1 = root.querySelector('h1');
   if (h1) {
-    const name = h1.textContent.trim();
+    const name = h1.innerText.replace(/\s+/g, ' ').trim();
     document.title = name === 'Train with Ania' ? name : `${name} · Train with Ania`;
     if (shownHash != null && shownHash !== location.hash) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     shownHash = location.hash;
@@ -124,33 +124,32 @@ export const waNumber = (phone) => {
 // ── icons (stroke SVG) ──
 const svg = (d, { size = 24, stroke = 'currentColor', w = 2, fill = 'none' } = {}) =>
   raw(`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`);
-// Icons8 (ios-filled, free with a link to icons8.com, shown in Settings and on the sign-in screen).
-// Drawn as a mask so the colour follows currentColor or the old `stroke` option.
-const i8 = (name) => ({ size = 24, stroke = 'currentColor' } = {}) =>
-  raw(`<span aria-hidden="true" class="i8" style="width:${size}px;height:${size}px;background-color:${stroke};-webkit-mask-image:url(assets/icons8/${name}.png);mask-image:url(assets/icons8/${name}.png)"></span>`);
-export const icon3d = (name, size = 28) => raw(`<img src="assets/icons8/3d-${name}.png" width="${size}" height="${size}" alt="" style="flex:none">`);
-export const icons8Credit = () => html`<p class="xs" style="text-align:center;margin:0">Icons by <a href="https://icons8.com" target="_blank" rel="noopener" style="color:var(--accent)">Icons8</a></p>`;
+export const icon3d = (name, size = 28) => icon[name]({ size: Math.round(size * 0.92), w: 1.75 });
 export const icon = {
-  today: i8('today'),
-  people: i8('people'),
-  chat: i8('chat'),
-  gear: i8('gear'),
-  trend: i8('trend'),
-  clip: i8('clip'),
-  dumbbell: i8('dumbbell'),
+  today: (o) => svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', o),
+  people: (o) => svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-3.8 3-6 6.5-6s6.1 2.2 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M17.5 14.300c2.3.7 3.7 2.7 4 5.7"/>', o),
+  chat: (o) => svg('<path d="M20.5 11.500c0 4.1-3.8 7.5-8.5 7.5-1.2 0-2.4-.2-3.4-.6L4 20l1.3-3.700a7 7 0 0 1-1.8-4.800C3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.500z"/>', o),
+  gear: (o) => svg('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/>', o),
+  trend: (o) => svg('<path d="M3.5 17l5.5-6 4 3.5 7-8M15 6.500h5v5"/>', o),
+  clip: (o) => svg('<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.500a3 3 0 0 1 6 0V6H9zM8.8 14l2.2 2.2 4.2-4.4"/>', o),
+  dumbbell: (o) => svg('<path d="M7 6.500v11M17 6.500v11M3.5 9.500v5M20.5 9.500v5M7 12h10"/>', o),
   chev: (o) => svg('<path d="M9 5l7 7-7 7"/>', { size: 14, w: 3, ...o }),
   back: (o) => svg('<path d="M15 5l-7 7 7 7"/>', { size: 22, w: 2.6, ...o }),
   plus: (o) => svg('<path d="M12 5v14M5 12h14"/>', o),
-  check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, stroke: '#fff', ...o }),
-  up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, stroke: '#fff', ...o }),
+  check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, ...o }),
+  up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, ...o }),
   trash: (o) => svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', o),
-  bell: i8('bell'),
-  trophy: i8('trophy'),
-  flame: i8('flame'),
-  scale: i8('scale'),
-  timer: i8('timer'),
-  bolt: i8('bolt'),
-  sparkle: i8('sparkle'),
+  bell: (o) => svg('<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.5 1.500h-15zM10 20.500h4"/>', o),
+  trophy: (o) => svg('<path d="M7.5 4h9v5.500a4.5 4.5 0 0 1-9 0zM7.5 5.500H4c0 3 1.3 4.8 3.7 5M16.5 5.500H20c0 3-1.3 4.8-3.7 5M12 14v4M8.5 20.500h7"/>', o),
+  flame: (o) => svg('<path d="M12 3c.6 3.2 5.8 5.5 5.8 11a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.7 2.2-4.9.4 1.5 1 2.2 1.9 2.600C10 8.6 10.3 5.5 12 3z"/>', o),
+  scale: (o) => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M7.5 10.500a5.5 5.5 0 0 1 9 0zM12 10.500l1.3-2.2"/>', o),
+  timer: (o) => svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4l2.5 1.500M9.5 2.500h5"/>', o),
+  bolt: (o) => svg('<path d="M13 2.500L5 13.500h6l-1 8 8-11h-6z"/>', o),
+  sparkle: (o) => svg('<path d="M12 3.500l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z"/>', o),
+  home: (o) => svg('<path d="M4 11l8-7 8 7v9H4zM9.5 20v-6h5v6"/>', o),
+  sun: (o) => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.400M17.3 17.300l1.4 1.400M5.3 18.700l1.4-1.400M17.3 6.700l1.4-1.4"/>', o),
+  moon: (o) => svg('<path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/>', o),
+  bowl: (o) => svg('<path d="M3.5 11.500h17a8.5 8.5 0 0 1-5.5 8H9a8.5 8.5 0 0 1-5.5-8zM9 8c0-1.5 1.5-1.5 1.5-3.500M13.5 8c0-1.5 1.5-1.5 1.5-3.5"/>', o),
 };
 
 export const back = (href, label) => html`<a class="back" href="${href}">${icon.back()}${label}</a>`;
@@ -161,7 +160,7 @@ export function tabBar(tabs, current) {
 }
 
 export const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-const avColors = [['#FDEBDF', '#8A3B00'], ['#E6F4EA', '#1B6B30'], ['#F3E8FB', '#6B2A8F'], ['#FFF4D6', '#7A5200'], ['#E8EEFB', '#2647A8'], ['#E3F4F4', '#11605F']];
+const avColors = [['#1D4A5E', '#D5EFFB'], ['#6B352A', '#FFDFD5'], ['#3A4347', '#FFFFFF'], ['#5A4522', '#FBE7BF'], ['#3C3866', '#E0DCFF'], ['#26502F', '#D3F3CC']];
 export function avatar(name, id = '', size = 40) {
   const n = [...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % avColors.length;
   return html`<span class="av" style="width:${size}px;height:${size}px;background:${avColors[n][0]};color:${avColors[n][1]};font-size:${Math.round(size * 0.38)}px">${initials(name)}</span>`;
@@ -202,8 +201,8 @@ export function lineChart(points, { unit = '', label = 'Chart' } = {}) {
   const last = points[points.length - 1];
   const alt = `${label}: ` + points.map((p) => `${p.label} ${p.y}${unit}`).join(', ');
   return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}" preserveAspectRatio="none">
-    <path d="${d}" fill="none" stroke="#C4410C" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(last.y)}" r="5" fill="#C4410C"/></svg>`);
+    <path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${x(points.length - 1)}" cy="${y(last.y)}" r="6" fill="#5DCE40"/></svg>`);
 }
 
 // ── photos: shrink before upload ──
@@ -220,7 +219,7 @@ export async function shrinkImage(file, maxSide = 1400) {
 
 // ── engagement pieces ──
 const ringsSeen = new Set();
-export function ring(pct, { size = 64, stroke = 8, color = '#C4410C', track = '#EFE7E2', label = '', inner = '' } = {}) {
+export function ring(pct, { size = 64, stroke = 8, color = '#5DCE40', track = 'rgba(255,255,255,.12)', label = '', inner = '' } = {}) {
   const seen = ringsSeen.has(label); ringsSeen.add(label); // draw a ring in only when its value is new
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct || 0));
   return raw(`<span style="position:relative;width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center;flex:none" role="img" aria-label="${esc(label)}">
@@ -235,16 +234,16 @@ export function bars(values, { labels = [], label = 'Chart', height = 96, unit =
   const max = Math.max(1, ...values);
   return html`<div role="img" aria-label="${label}: ${values.map((v, i) => `${labels[i] || ''} ${v}${unit}`).join(', ')}" style="display:flex;align-items:flex-end;gap:6px;height:${height + 18}px">
     ${values.map((v, i) => html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%">
-      <div style="width:100%;border-radius:6px;height:${Math.max(4, Math.round((v / max) * height))}px;background:${i === values.length - 1 ? 'var(--accent)' : '#F2C6AE'}"></div>
-      <span style="font-size:11px;color:var(--muted);height:14px">${labels[i] || ''}</span></div>`)}</div>`;
+      <div style="width:100%;border-radius:8px;height:${Math.max(4, Math.round((v / max) * height))}px;background:${i === values.length - 1 ? 'var(--green)' : 'rgba(255,255,255,.28)'}"></div>
+      <span style="font-size:12px;color:var(--muted);height:14px">${labels[i] || ''}</span></div>`)}</div>`;
 }
 
-const toneStyle = { risk: ['#FDE7EA', '#A3001A'], win: ['#E6F4EA', '#1B6B30'], plan: ['#FDEBDF', '#8A3B00'] };
+const toneStyle = { risk: ['#fff', '#09090A'], win: ['var(--green-soft)', 'var(--green-text)'], plan: ['rgba(255,255,255,.12)', '#fff'] };
 export function insightRows(list, { showWho = false } = {}) {
   return html`<div class="card">${list.map((i) => html`
     <div class="row ins" style="align-items:center;min-height:64px">
-      ${showWho && i.who ? avatar(i.who.full_name, i.who.id, 40) : html`<span class="av i3d">${icon3d(i.icon, 28)}</span>`}
-      <div class="grow"><div class="t" style="font-weight:600;font-size:16px;line-height:21px">${i.title}</div><div class="s" style="font-size:14px;line-height:19px">${i.detail}</div></div>
+      ${showWho && i.who ? avatar(i.who.full_name, i.who.id, 40) : html`<span class="av i3d">${icon3d(i.icon, 24)}</span>`}
+      <div class="grow"><div class="t" style="font-weight:500;font-size:16px;line-height:21px">${i.title}</div><div class="s" style="font-size:14px;line-height:19px">${i.detail}</div></div>
       ${i.action ? html`<a class="chip" href="${i.action.href}" style="background:${toneStyle[i.tone][0]};color:${toneStyle[i.tone][1]}">${i.action.label}</a>` : ''}
     </div>`)}</div>`;
 }
@@ -254,7 +253,7 @@ export function confetti() {
   const box = document.createElement('div');
   box.setAttribute('aria-hidden', 'true');
   box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:30';
-  const cols = ['#C4410C', '#F2C6AE', '#1B7F3B', '#FFB020', '#8A3B00'];
+  const cols = ['#FFFFFF', '#5DCE40', '#BBC8CF', '#86E36C', '#3C7F9C'];
   for (let i = 0; i < 70; i++) {
     const p = document.createElement('i');
     const x = Math.random() * 100, d = 1.6 + Math.random() * 1.4, s = 6 + Math.random() * 6;
@@ -272,12 +271,6 @@ export const skeleton = () => html`<div class="page" aria-busy="true" aria-label
 export const kg = (v) => (Math.round(v) >= 1000 ? (v / 1000).toFixed(1) + ' t' : Math.round(v) + ' kg');
 
 
-// ── artwork (assets/art) ──
-export const art = (name, size = 120, alt = '') => html`<img src="assets/art/${name}.webp" width="${size}" height="${size}" alt="${alt}" loading="lazy" style="width:${size}px;height:${size}px;object-fit:contain;flex:none;border-radius:16px">`;
-const exerciseArt = ['band-assisted-pull-up', 'box-squat', 'burpee', 'dead-hang', 'deadlift', 'glute-bridge', 'goblet-squat', 'hip-thrust', 'jumping-jack', 'lunge', 'mountain-climber', 'plank', 'pull-up', 'push-up', 'row', 'shoulder-press', 'squat', 'stretch'];
-export function exerciseImage(name) {
-  const slug = String(name || '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
-  if (exerciseArt.includes(slug)) return slug;
-  return [...exerciseArt].sort((a, b) => b.length - a.length).find((k) => slug.includes(k)) || (slug.includes('stretch') || slug.includes('mobility') ? 'stretch' : null);
-}
-export const emptyState = (name, title, text) => html`<div class="card pad" style="display:flex;gap:16px;align-items:center">${art(name, 84)}<div><div class="t" style="font-weight:600">${title}</div><div class="s">${text}</div></div></div>`;
+// A round mark for empty states and finished moments: an icon, no artwork.
+export const mark = (name, size = 64, tone = '') => html`<span class="mark ${tone}" style="--d:${size}px">${icon[name]({ size: Math.round(size * 0.44), stroke: 'currentColor' })}</span>`;
+export const emptyState = (name, title, text) => html`<div class="card pad" style="display:flex;gap:16px;align-items:center">${mark(name, 56)}<div><div class="t" style="font-weight:500">${title}</div><div class="s">${text}</div></div></div>`;
