@@ -70,7 +70,7 @@ async function today() {
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   let showAll = false;
 
-  const draw = () => mount(html`<div class="page">
+  const draw = (keep = false) => mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
       <div><div class="kicker">${longDate()}</div><h1>${hello}, ${(state.profile.full_name || 'Ania').split(' ')[0]}</h1></div>
       <a href="#/coach/settings" aria-label="Settings" style="margin-bottom:2px">${avatar(state.profile.full_name || 'Ania', meId(), 44)}</a>
@@ -110,7 +110,7 @@ async function today() {
       : html`<div class="card pad s">Nothing scheduled for today.</div>`}</div>
 
     ${data.people.length ? '' : html`<div class="hero hero-ember" style="display:flex;flex-direction:column;align-items:flex-start">${art('empty-no-clients', 110)}<div class="big" style="font-size:22px">Invite your first client</div><div class="dim" style="color:#FFE3D3;margin:4px 0 12px">Share your link on WhatsApp. They join in a minute.</div><a class="btn" href="#/coach/settings" style="background:#fff;color:var(--accent)">Get invite link</a></div>`}
-  </div>${bar('today')}`, { more() { showAll = !showAll; draw(); } });
+  </div>${bar('today')}`, { more() { showAll = !showAll; draw(true); document.querySelector('[data-act=more]')?.focus({ preventScroll: true }); } }, { keep });
   draw();
 }
 
@@ -132,18 +132,18 @@ async function clients() {
     document.getElementById('list').innerHTML = list.length ? String(html`<div class="card">${list.map((s) => { const b = scoreBand(s.score); return html`
       <a class="row" href="#/coach/client/${s.p.id}">${avatar(s.p.full_name, s.p.id)}<div class="grow"><div class="t">${s.p.full_name || s.p.email}</div>
       <div class="s">${!s.p.onboarded_at ? 'Hasn’t filled in the form yet' : `${s.weekDone}/${s.weekPlanned} this week · active ${s.idle == null ? 'not yet' : s.idle === 0 ? 'today' : s.idle + 'd ago'}`}</div></div>
-      <div style="display:flex;flex-direction:column;align-items:center;gap:2px">${scoreRing(s, 40)}<span style="font-size:10px;font-weight:700;color:${b.color}">${b.label}</span></div></a>`; })}</div>`)
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px">${scoreRing(s, 40)}<span style="font-size:11px;font-weight:700;color:${b.color}">${b.label}</span></div></a>`; })}</div>`)
       : String(emptyState('empty-no-clients', 'No clients here', 'Invite someone from Settings.'));
   };
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px"><h1>Clients</h1>
       <a href="#/coach/settings" class="chip" style="background:var(--accent);color:#fff;height:38px">${icon.plus({ size: 16, stroke: '#fff' })}&nbsp;Invite</a></div>
-    <input class="in" type="search" placeholder="Search clients" aria-label="Search clients" id="search" style="background:#E3E3E8;border:0">
+    <input class="in" type="search" placeholder="Search clients" aria-label="Search clients" id="search">
     <div class="seg" role="radiogroup" aria-label="Show">${[['active', 'Active'], ['paused', 'Paused'], ['all', 'All · ' + stats.length]].map(([v, l]) => html`
       <label><input type="radio" name="f" value="${v}" data-change="filter" ${v === 'active' ? 'checked' : ''}><span>${l}</span></label>`)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
       <span class="xs">Score = workouts done, sets logged, check-ins and activity over 2 weeks</span>
-      <select class="chip" data-change="sort" aria-label="Sort clients" style="background:#E3E3E8;color:#000"><option value="attention">Needs attention</option><option value="name">Name</option></select>
+      <select class="chip" data-change="sort" aria-label="Sort clients" style="background:var(--fill);color:#1C1C1E"><option value="attention">Needs attention</option><option value="name">Name</option></select>
     </div>
     <div id="list"></div>
   </div>${bar('clients')}`, { filter(el) { filter = el.value; draw(); }, sort(el) { sort = el.value; draw(); } });
@@ -239,7 +239,7 @@ async function builder(clientId) {
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">Save and send to client</button>
     </form></div>`, {
-    add() { read(); items.push({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' }); drawItems(); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
+    add() { read(); items.push({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' }); drawItems(); document.getElementById('items').lastElementChild.classList.add('add-in'); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
     remove(el) { read(); items.splice(+el.dataset.i, 1); if (!items.length) items.push({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90 }); drawItems(); },
     async copy(el) {
       if (!el.value) return;
@@ -336,17 +336,17 @@ async function settings() {
   mount(html`<div class="page"><h1 style="padding:0 4px">Settings</h1>
     <div><h2 class="sh">Invite clients</h2><div class="card pad" style="display:flex;flex-direction:column;gap:12px">
       <p class="s" style="margin:0">Send this link to a new client. It fills in your join code for them.</p>
-      <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#F7F7FA">${link()}</div>
-      <div class="btns"><button class="btn ghost" data-act="copy" style="border:1px solid #E3E3E8">Copy link</button>
+      <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--fill)">${link()}</div>
+      <div class="btns"><button class="btn ghost" data-act="copy" style="border:1px solid var(--line)">Copy link</button>
       <a class="btn primary" id="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Join my coaching app: ' + link())}">WhatsApp</a></div>
     </div></div>
     <form data-form="code"><h2 class="sh">Join code</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="join_code" value="${s.join_code}" required minlength="4" style="text-transform:uppercase" aria-label="Join code">
       <p class="xs" style="margin:0">Change it to stop old links from working. People who already joined stay.</p>
-      <button class="btn ghost" type="submit" style="border:1px solid #E3E3E8">Save code</button></div></form>
+      <button class="btn ghost" type="submit" style="border:1px solid var(--line)">Save code</button></div></form>
     <form data-form="name"><h2 class="sh">Your name in the app</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="full_name" value="${state.profile.full_name}" required aria-label="Your name">
-      <button class="btn ghost" type="submit" style="border:1px solid #E3E3E8">Save name</button></div></form>
+      <button class="btn ghost" type="submit" style="border:1px solid var(--line)">Save name</button></div></form>
     <button class="btn danger" data-act="signout">Sign out</button>
     ${icons8Credit()}
   </div>${bar('settings')}`, {

@@ -1,0 +1,115 @@
+/* Interaction polish: contrast, touch feel, focus, press states and motion.
+   Loaded last. Guidance drawn from the interface and motion skills by Jakub Krehel,
+   Emil Kowalski, Jakub Antalik (transitions.dev) and Interface Design.
+   Motion rules: transform and opacity only, ease-out, under 300ms for everyday actions;
+   anything longer is kept for rare moments (finishing a workout, sending a check-in). */
+
+:root{
+  --muted:#5F5650;            /* warm grey, 4.5:1 or better even over the glow */
+  --accent-text:#A83508;      /* accent for words; --accent stays for fills */
+  --fill:rgba(120,84,60,.13); /* warm replacement for the cold iOS greys */
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+
+/* ── Touch: no grey flash, no double-tap delay, no selecting button labels ── */
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+a,button,label,select{touch-action:manipulation}
+button,.btn,.tab,.chip,.back,.seg label,.photo{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* ── Type ── */
+h1,.ob-q,.hero .big{text-wrap:balance}
+p,.s{text-wrap:pretty}
+.kpi b,.stat b,.pill,.sets input,.badge,#count,.ring-n{font-variant-numeric:tabular-nums}
+h1:focus{outline:none} /* focused by script after a page change, so screen readers announce it */
+
+/* ── Contrast ── */
+.sh,.ob-count,.ob-hint,.ob-unit b{color:var(--muted)}
+.link,.back,.btn.ghost,.tab[aria-current=page],.ob-num,.ob-req,.ob-back{color:var(--accent-text)}
+.tab{color:#4F4844;font-size:11px}
+.btn.primary{background:linear-gradient(180deg,#CB4711,#B93B09)}
+.msg.me{background:linear-gradient(180deg,#CB4711,#C4410C)}
+.hero-ember{background:linear-gradient(135deg,#C4410C,#9C3005)}
+.ob-in::placeholder{color:rgba(138,59,0,.6)}
+.seg,.tick i,.band,.photo{background:var(--fill)}
+.seg span{height:40px}
+
+/* ── Focus: one clear ring, instant, keyboard only ── */
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.row:focus-visible,.kpi:focus-visible{outline-offset:-3px}
+.restbar :focus-visible{outline-color:#fff}
+.photo:focus-within{outline:2px solid var(--accent-ink);outline-offset:2px}
+.composer:focus-within{outline:2px solid var(--accent);outline-offset:0}
+.composer textarea:focus-visible{outline:none}
+.sets input:focus{outline:2px solid var(--accent);outline-offset:0}
+.seg input:focus-visible+span{outline:2px solid var(--accent-ink);outline-offset:0}
+
+/* ── Press: controls shrink a touch, rows and cards darken ── */
+.btn,.chip,.send,.tick i,.ob-back,.ob-day,.ob-opt{transition:transform .15s ease-out,background-color .15s ease-out,border-color .15s ease-out,opacity .15s ease-out}
+.btn:not(:disabled):active,.chip:active,.ob-day:active{transform:scale(.96)}
+.btn.primary:not(:disabled):active{transform:scale(.96)}
+.send:active,.ob-back:active,.tick:active i{transform:scale(.95)}
+a.hero:active{filter:brightness(.92)}
+a.row:active,button.row:active,a.kpi:active{background-color:rgba(196,65,12,.1)}
+.tab:active .i8{opacity:.6}
+@media (hover:hover) and (pointer:fine){
+  a.row:hover,button.row:hover{background-color:rgba(255,255,255,.45)}
+  .btn.ghost:hover,.btn.danger:hover{background-color:rgba(255,255,255,.85)}
+  .ob-opt:hover,.ob-day:hover{border-color:rgba(196,65,12,.45)}
+}
+/* Small pills keep their look but get a full-size tap area */
+.chip{position:relative;-webkit-backdrop-filter:none;backdrop-filter:none}
+.chip::after{content:"";position:absolute;inset:-5px 0}
+
+/* ── Buttons that are working: the label gives way to a spinner after 300ms ── */
+.btn{position:relative}
+.btn[aria-busy=true]{opacity:1;cursor:progress;animation:lblout .15s .3s both}
+.btn[aria-busy=true]::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;
+  border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;opacity:0;animation:fadein .15s .3s forwards,spin .7s linear infinite}
+.btn.ghost[aria-busy=true]::after,.btn.danger[aria-busy=true]::after{border-color:rgba(168,53,8,.25);border-top-color:var(--accent-text)}
+@keyframes lblout{to{color:transparent}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadein{to{opacity:1}}
+
+/* ── Pages: a quick fade, never a slide, because it happens all day ── */
+.page{animation:pagein .16s ease-out}
+.page.still,.page.stage{animation:none}
+@keyframes pagein{from{opacity:0}}
+
+/* ── Ticking a set: fill first, then the check draws itself ── */
+.tick i path{stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset .12s ease-out}
+.tick[aria-pressed=true] i path{stroke-dashoffset:0;transition:stroke-dashoffset .28s var(--ease) .05s}
+.tick[aria-pressed=true] i{background:var(--ok)}
+.progress>i{width:100%!important;transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform .3s var(--ease)}
+
+/* ── Rest timer: rises in, drops out faster ── */
+.restbar{transition:transform .2s ease-out,opacity .2s ease-out,visibility 0s .2s;visibility:hidden;opacity:0;transform:translate(-50%,24px)}
+.restbar.open{visibility:visible;opacity:1;transform:translate(-50%,0);transition:transform .32s var(--ease),opacity .2s ease-out,visibility 0s}
+
+/* ── Toast ── */
+.toasts{position:fixed;inset:calc(env(safe-area-inset-top) + 16px) 16px auto;z-index:20;display:flex;justify-content:center;pointer-events:none}
+.toasts .toast{position:static;transform:translateY(-12px);max-width:420px;opacity:0;transition:transform .2s ease-out,opacity .2s ease-out;pointer-events:auto;line-height:20px}
+.toasts .toast.open{transform:none;opacity:1;transition:transform .3s var(--ease),opacity .2s ease-out}
+
+/* ── Chat: new messages settle in; older ones are simply there ── */
+.msg.new{animation:msgin .22s var(--ease) both}
+.msg.me.new{transform-origin:100% 100%}.msg.them.new{transform-origin:0 100%}
+@keyframes msgin{from{opacity:0;transform:translateY(8px) scale(.97)}}
+
+/* ── Rare, earned moments: title, numbers and buttons arrive in turn ── */
+.stage>*{animation:rise .36s var(--ease) both}
+.stage>:nth-child(2){animation-delay:.08s}.stage>:nth-child(3){animation-delay:.16s}
+.stage>:nth-child(4){animation-delay:.24s}.stage>:nth-child(n+5){animation-delay:.32s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.add-in{animation:rise .24s var(--ease)}
+.err:not(:empty){animation:pagein .2s ease-out}
+
+/* ── Less motion: keep fades, drop movement ── */
+@media (prefers-reduced-motion:reduce){
+  .restbar,.restbar.open{transform:translate(-50%,0)}
+  .toasts .toast{transform:none}
+  .stage>*,.msg.new,.add-in{animation:pagein .2s ease-out both}
+  .btn:active,.chip:active,.send:active,.tick:active i,.ob-day:active,.ob-opt:active,.ob-back:active{transform:none!important}
+  .tick i path,.progress>i{transition:none!important}
+  .ob-bar>i{transition:none}
+}
+@media (forced-colors:active){.tick[aria-pressed=true] i,.seg input:checked+span{outline:2px solid Highlight}}

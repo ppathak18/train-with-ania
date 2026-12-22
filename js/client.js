@@ -122,11 +122,12 @@ async function workout(id) {
 
   let lock = null;
   navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
-  let timer = null;
-  onLeave(() => { lock?.release?.(); clearInterval(timer); });
+  let timer = null, closer = null;
+  const saving = new Set();
+  onLeave(() => { lock?.release?.(); clearInterval(timer); clearTimeout(closer); });
 
   mount(html`<div class="page notabs" style="padding-top:0">
-    <div class="progress" aria-hidden="true"><i id="bar" style="width:${pctDone()}%"></i></div>
+    <div class="progress" aria-hidden="true"><i id="bar" style="--p:${pctDone() / 100}"></i></div>
     <div style="padding-top:calc(env(safe-area-inset-top) + 14px)">${back('#/me', 'Today')}</div>
     <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)}${w.completed_at ? ' · Done' : ''}</div><h1 class="sm">${w.title}</h1>
       <div class="s" id="count">${logs.length} of ${total} sets · ${pctDone()}%</div></div>
@@ -151,51 +152,68 @@ async function workout(id) {
     <button class="btn primary" data-act="finish" style="height:54px">${w.completed_at ? 'Done · back to Today' : 'Finish workout'}</button>
     <div style="height:70px"></div>
   </div>
-  <div class="restbar" id="rest" hidden role="timer" aria-live="polite">
+  <div class="restbar" id="rest" role="timer" inert>
     ${icon.timer({ size: 22, stroke: '#FF7A3D' })}<div class="grow"><div style="font-size:13px;color:#D9CFC9">Rest</div><div id="restt" style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums">1:30</div></div>
     <button class="chip" data-act="more" style="background:rgba(255,255,255,.14);color:#fff">+15 s</button>
     <button class="chip" data-act="skip" style="background:#fff;color:#1F1A17">Skip</button>
-  </div>`, {
+  </div><p class="sr" role="status" id="restsay"></p>`, {
+    // Shows at once and saves in the background; a failed save undoes itself and says so.
     async tick(el) {
       const item = el.dataset.item, n = Number(el.dataset.n);
       const ex = logged(item, n);
-      el.disabled = true;
-      try {
-        if (ex) {
-          await q(sb.from('set_logs').delete().eq('id', ex.id));
-          logs.splice(logs.indexOf(ex), 1);
-          el.setAttribute('aria-pressed', 'false');
-        } else {
-          const row = await q(sb.from('set_logs').upsert({
-            item_id: item, workout_id: w.id, client_id: me().id, set_no: n,
-            kg: num(document.getElementById(`kg-${item}-${n}`).value), reps: num(document.getElementById(`r-${item}-${n}`).value),
-          }, { onConflict: 'item_id,set_no' }).select().single());
-          logs.push(row);
-          el.setAttribute('aria-pressed', 'true');
-          if (logs.length < total) startRest(Number(el.dataset.rest));
-        }
+      const show = (on) => {
+        el.setAttribute('aria-pressed', String(on));
         document.getElementById('count').textContent = `${logs.length} of ${total} sets · ${pctDone()}%`;
-        document.getElementById('bar').style.width = pctDone() + '%';
-      } catch (e) { toast(e.message); } finally { el.disabled = false; }
+        document.getElementById('bar').style.setProperty('--p', pctDone() / 100);
+      };
+      const drop = (l) => { const i = logs.indexOf(l); if (i >= 0) logs.splice(i, 1); };
+      el.disabled = true;
+      let job, undo;
+      if (ex) {
+        drop(ex); show(false);
+        job = q(sb.from('set_logs').delete().eq('id', ex.id));
+        undo = () => { logs.push(ex); show(true); };
+      } else {
+        const row = { item_id: item, workout_id: w.id, client_id: me().id, set_no: n,
+          kg: num(document.getElementById(`kg-${item}-${n}`).value), reps: num(document.getElementById(`r-${item}-${n}`).value) };
+        const temp = { ...row, done_at: new Date().toISOString() };
+        logs.push(temp); show(true);
+        if (logs.length < total) startRest(Number(el.dataset.rest)); else stopRest();
+        job = q(sb.from('set_logs').upsert(row, { onConflict: 'item_id,set_no' }).select().single()).then((saved) => Object.assign(temp, saved));
+        undo = () => { drop(temp); show(false); stopRest(); };
+      }
+      const done = job.catch((e) => { if (el.isConnected) undo(); toast(`That set didn’t save. ${e.message}`); })
+        .finally(() => { el.disabled = false; saving.delete(done); });
+      saving.add(done);
     },
-    more() { left += 15; paint(); },
+    more() { endAt += 15000; paint(); },
     skip() { stopRest(); },
     async finish() {
       stopRest();
+      await Promise.all(saving);
       if (!w.completed_at) await q(sb.from('workouts').update({ completed_at: new Date().toISOString() }).eq('id', w.id));
       if (w.completed_at) return go('#/me');
       summary();
     },
   });
 
-  let left = 0;
-  const restEl = document.getElementById('rest'), restT = document.getElementById('restt');
-  const paint = () => { restT.textContent = `${Math.floor(Math.max(0, left) / 60)}:${String(Math.max(0, left) % 60).padStart(2, '0')}`; };
+  // Counts to a clock time, so it stays right if the phone locks or the app is in the background.
+  let endAt = 0;
+  const restEl = document.getElementById('rest'), restT = document.getElementById('restt'), restSay = document.getElementById('restsay');
+  const paint = () => {
+    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    restT.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Go!';
+    return left;
+  };
+  const openRest = (on) => { restEl.classList.toggle('open', on); restEl.inert = !on; };
   function startRest(sec) {
-    clearInterval(timer); left = sec; restEl.hidden = false; paint();
-    timer = setInterval(() => { left--; paint(); if (left <= 0) { clearInterval(timer); restT.textContent = 'Go!'; navigator.vibrate?.(200); setTimeout(stopRest, 2500); } }, 1000);
+    clearInterval(timer); clearTimeout(closer); endAt = Date.now() + sec * 1000; restSay.textContent = ''; paint(); openRest(true);
+    timer = setInterval(() => {
+      if (paint() > 0) return;
+      clearInterval(timer); restSay.textContent = 'Rest over. Next set.'; navigator.vibrate?.(200); closer = setTimeout(stopRest, 2500);
+    }, 250);
   }
-  function stopRest() { clearInterval(timer); restEl.hidden = true; }
+  function stopRest() { clearInterval(timer); clearTimeout(closer); openRest(false); }
 
   function summary() {
     const vol = logs.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
@@ -208,7 +226,7 @@ async function workout(id) {
       if (top && bestBefore[it.exercise] != null && top > bestBefore[it.exercise]) pbs.push(`${it.exercise}: ${top} kg`);
     }
     const msg = `Finished ${w.title}! ${logs.length} sets${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbs.join(', ')}` : ''}.`;
-    mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
+    mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
       ${art(pbs.length ? 'success-personal-best' : 'success-workout-finished', 180, '')}
       <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p></div>
       <div class="kpis" style="width:100%">
@@ -282,7 +300,7 @@ async function checkin() {
           client_id: me().id, weight_kg: num(d.weight_kg), waist_cm: num(d.waist_cm), hips_cm: num(d.hips_cm), chest_cm: num(d.chest_cm),
           energy: +d.energy, sleep: +d.sleep, hunger: +d.hunger, adherence: +d.adherence, notes: d.notes.trim() || null, ...paths,
         }));
-        mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
+        mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
           ${art('success-check-in-sent', 200)}
           <div><h1 class="sm">Check-in sent</h1><p class="s" style="margin:6px 0 0">${coachName()} will review it and reply here. Nice work showing up.</p></div>
           <a class="btn primary" href="#/me/progress">See your progress</a><a class="btn ghost" href="#/me">Back to Today</a></div>`);
@@ -383,6 +401,6 @@ function achievements(s, data) {
   return html`<div><h2 class="sh">Achievements · ${got} of ${list.length}</h2><div class="card pad" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px">
     ${list.map(([k, label, on]) => html`<div style="display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center">
       <img src="assets/art/${k}.webp" width="60" height="60" alt="" loading="lazy" style="${on ? '' : 'filter:grayscale(1);opacity:.35'}">
-      <span style="font-size:11px;line-height:13px;color:${on ? '#000' : '#8E8E93'}">${label}${on ? '' : raw('<span class="sr"> (not yet)</span>')}</span></div>`)}
+      <span style="font-size:11px;line-height:13px;color:${on ? '#000' : 'var(--muted)'}">${label}${on ? '' : raw('<span class="sr"> (not yet)</span>')}</span></div>`)}
   </div></div>`;
 }

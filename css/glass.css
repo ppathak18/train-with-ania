@@ -41,7 +41,6 @@ h1{letter-spacing:-.02em}
 
 /* Buttons: glossy accent */
 .btn.primary{background:linear-gradient(180deg,#D9551E 0%,#C4410C 100%);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 20px -8px rgba(196,65,12,.7)}
-.btn.primary:active{transform:scale(.98)}
 .chip{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 
 /* Inputs: light frosted wells */
@@ -123,7 +122,6 @@ img[src*="assets/art/welcome-"]{border-radius:50% !important;background:rgba(255
 .ob-opts{display:flex;flex-direction:column;gap:10px}
 .ob-opt{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px;border-radius:16px;font:inherit;font-size:17px;font-weight:600;text-align:left;color:#1C1C1E;cursor:pointer;
   background:var(--card);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1.5px solid var(--glass-edge);box-shadow:var(--glass-shadow);transition:transform .12s,border-color .15s,background .15s}
-.ob-opt:hover{border-color:rgba(196,65,12,.4)}
 .ob-opt:active{transform:scale(.985)}
 .ob-opt[aria-checked=true]{border-color:var(--accent);background:rgba(253,235,223,.85)}
 .ob-opt .xs{font-weight:400}

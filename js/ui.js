@@ -12,34 +12,100 @@ let cleanup = [];
 export const onLeave = (fn) => cleanup.push(fn);
 
 // Render a view. handlers: { name: (el, event) => … } bound to data-act="name" (click) and data-form="name" (submit).
-export function mount(view, handlers = {}) {
+// Pass { keep: true } to redraw in place: no scroll jump, no page fade, no focus move.
+let shownHash = null, skTimer = null, lastTab = null;
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Buttons show a spinner while their work runs, ignore repeat taps, and never fail silently.
+function run(btn, fn) {
+  if (btn?.getAttribute('aria-busy') === 'true') return;
+  const r = fn();
+  if (typeof r?.then !== 'function') return;
+  btn?.setAttribute('aria-busy', 'true');
+  r.catch((e) => { console.error(e); toast(e.message || 'That didn’t work. Please try again.'); }).finally(() => btn?.removeAttribute('aria-busy'));
+}
+
+// Slide the highlight from the previous tab to the current one.
+function markTab(nav) {
+  if (!nav) { lastTab = null; return; }
+  const tabs = [...nav.querySelectorAll('.tab')];
+  const i = tabs.findIndex((t) => t.getAttribute('aria-current') === 'page');
+  if (i >= 0 && lastTab != null && lastTab !== i && tabs[lastTab] && !reduced()) {
+    tabs[i].animate([{ transform: `translateX(${tabs[lastTab].offsetLeft - tabs[i].offsetLeft}px)` }, { transform: 'none' }],
+      { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::before' });
+  }
+  if (i >= 0) lastTab = i;
+}
+
+export function mount(view, handlers = {}, { keep = false } = {}) {
+  clearTimeout(skTimer);
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
   cleanup = [];
   const root = app();
+  root.inert = false;
   root.innerHTML = String(view);
   root.onclick = (e) => {
     const el = e.target.closest('[data-act]');
-    if (el && handlers[el.dataset.act]) { e.preventDefault(); handlers[el.dataset.act](el, e); }
+    if (el && handlers[el.dataset.act]) { e.preventDefault(); run(el.matches('.btn') ? el : null, () => handlers[el.dataset.act](el, e)); }
   };
   root.onsubmit = (e) => {
     const f = e.target.closest('[data-form]');
-    if (f && handlers[f.dataset.form]) { e.preventDefault(); handlers[f.dataset.form](f, e); }
+    if (f && handlers[f.dataset.form]) { e.preventDefault(); run(f.querySelector('.btn[type=submit]'), () => handlers[f.dataset.form](f, e)); }
   };
   root.onchange = (e) => {
     const el = e.target.closest('[data-change]');
-    if (el && handlers[el.dataset.change]) handlers[el.dataset.change](el, e);
+    if (el && handlers[el.dataset.change]) run(null, () => handlers[el.dataset.change](el, e));
   };
+  markTab(root.querySelector('.tabs'));
+  if (keep) { root.querySelector('.page')?.classList.add('still'); return; }
   window.scrollTo(0, 0);
+  // Tell the browser tab and screen readers which page this is.
+  const h1 = root.querySelector('h1');
+  if (h1) {
+    document.title = `${h1.textContent.trim()} · Train with Ania`;
+    if (shownHash != null && shownHash !== location.hash) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
+    shownHash = location.hash;
+  }
 }
 
-export const loading = () => mount(skeleton());
+// The tapped tab lights up at once. Placeholders appear only if the page takes a moment,
+// so quick loads go straight from one page to the next without a flash.
+export function loading() {
+  const root = app(), nav = root.querySelector('.tabs');
+  const hit = nav && [...nav.querySelectorAll('.tab')].find((t) => t.getAttribute('href') === location.hash);
+  if (hit) {
+    nav.querySelectorAll('.tab').forEach((t) => t.removeAttribute('aria-current'));
+    hit.setAttribute('aria-current', 'page');
+    markTab(nav);
+  }
+  clearTimeout(skTimer);
+  const paint = () => {
+    const bar = hit ? nav.outerHTML : '';
+    cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
+    cleanup = [];
+    root.inert = false;
+    root.innerHTML = String(skeleton()) + bar;
+    window.scrollTo(0, 0);
+  };
+  if (root.querySelector('.loading')) return paint();
+  root.inert = true;
+  skTimer = setTimeout(paint, 200);
+}
 
 export function toast(msg) {
   const t = document.createElement('div');
-  t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2600);
+  t.className = 'toast'; t.textContent = msg;
+  const close = () => { t.classList.remove('open'); setTimeout(() => t.remove(), 220); };
+  t.onclick = close; // tap to dismiss
+  toasts.replaceChildren(t);
+  void t.offsetWidth;
+  t.classList.add('open');
+  setTimeout(close, Math.min(8000, Math.max(2600, String(msg).length * 70))); // longer messages stay longer
 }
+// One standing live region, so screen readers announce each message.
+const toasts = document.createElement('div');
+toasts.className = 'toasts'; toasts.setAttribute('role', 'status');
+document.body.appendChild(toasts);
 
 export const formData = (f) => Object.fromEntries(new FormData(f).entries());
 export const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
@@ -140,12 +206,14 @@ export async function shrinkImage(file, maxSide = 1400) {
 
 
 // ── engagement pieces ──
+const ringsSeen = new Set();
 export function ring(pct, { size = 64, stroke = 8, color = '#C4410C', track = '#EFE7E2', label = '', inner = '' } = {}) {
+  const seen = ringsSeen.has(label); ringsSeen.add(label); // draw a ring in only when its value is new
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct || 0));
   return raw(`<span style="position:relative;width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center;flex:none" role="img" aria-label="${esc(label)}">
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" style="position:absolute;inset:0;transform:rotate(-90deg)">
       <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/>
-      ${v > 0 ? '' : '<!--'}<circle class="ringv" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}"/>${v > 0 ? '' : '-->'}
+      ${v > 0 ? '' : '<!--'}<circle class="${seen ? '' : 'ringv'}" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}"/>${v > 0 ? '' : '-->'}
     </svg><span style="position:relative;text-align:center;line-height:1">${inner}</span></span>`);
 }
 
@@ -155,7 +223,7 @@ export function bars(values, { labels = [], label = 'Chart', height = 96, unit =
   return html`<div role="img" aria-label="${label}: ${values.map((v, i) => `${labels[i] || ''} ${v}${unit}`).join(', ')}" style="display:flex;align-items:flex-end;gap:6px;height:${height + 18}px">
     ${values.map((v, i) => html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%">
       <div style="width:100%;border-radius:6px;height:${Math.max(4, Math.round((v / max) * height))}px;background:${i === values.length - 1 ? 'var(--accent)' : '#F2C6AE'}"></div>
-      <span style="font-size:10px;color:var(--muted);height:14px">${labels[i] || ''}</span></div>`)}</div>`;
+      <span style="font-size:11px;color:var(--muted);height:14px">${labels[i] || ''}</span></div>`)}</div>`;
 }
 
 const toneStyle = { risk: ['#FDE7EA', '#A3001A'], win: ['#E6F4EA', '#1B6B30'], plan: ['#FDEBDF', '#8A3B00'] };

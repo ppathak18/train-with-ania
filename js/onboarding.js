@@ -35,7 +35,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem(key())) || {};
 const save = (a) => { try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* private mode */ } };
 const visible = (a) => steps.filter((s) => !s.when || s.when(a));
 
-let answers, idx;
+let answers, idx, picking;
 
 export function onboarding() {
   answers = { full_name: state.profile.full_name || '', ...load() };
@@ -45,6 +45,7 @@ export function onboarding() {
 }
 
 function render(dir) {
+  clearTimeout(picking);
   const list = visible(answers);
   const s = list[idx];
   answers._step = idx; save(answers);
@@ -81,6 +82,7 @@ function render(dir) {
     if (e.key === 'Escape' && idx > 0) { e.preventDefault(); prev(); return; }
     if (e.key === 'Enter' && tag === 'TEXTAREA' && !e.shiftKey) { e.preventDefault(); next(); return; }
     if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Enter' && e.target.closest?.('a,[data-act=edit],[data-act=prev]')) return; // let the focused control act
     if (e.key === 'Enter') { e.preventDefault(); s.type === 'review' ? finish(document.querySelector('[data-act=finish]')) : next(); return; }
     const L = e.key.toUpperCase();
     if (s.type === 'choice' && L.length === 1 && LETTERS.slice(0, s.options.length).includes(L)) pick(s, s.options[LETTERS.indexOf(L)][0]);
@@ -200,7 +202,8 @@ function prev() { if (idx > 0) { idx -= 1; render(-1); } }
 function pick(s, v) {
   answers[s.id] = v; save(answers);
   document.querySelectorAll('.ob-opt').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === v)));
-  setTimeout(next, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280);
+  clearTimeout(picking); // a double tap must not skip a question
+  picking = setTimeout(next, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280);
 }
 
 function toggleDay(el) {
