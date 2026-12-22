@@ -2,6 +2,7 @@
 import { html, mount, toast, back } from './ui.js';
 import { sb, state, go, q, forgetPhotos } from './state.js';
 import { removePicture } from './account.js';
+import { turnOff } from './push.js';
 
 // ── Fill these in before launch. Empty ones are left off the page. ──
 const OWNER = { name: '', address: '', email: '' };
@@ -21,12 +22,14 @@ const sections = () => [
     <li><b>Training:</b> your workouts, the sets you log and your check-ins.</li>
     <li><b>Progress photos:</b> only if you agree and add them.</li>
     <li><b>Profile picture:</b> only if you add one. Only you and Ania see it.</li>
+    <li><b>Notifications:</b> only if you turn them on, your phone’s notification address and time zone. Signing out removes them.</li>
     <li><b>Messages</b> between you and Ania, and Ania’s own coaching notes about you.</li></ul>`],
   ['Why', html`<p>To plan your training, follow your progress and answer you. Health details and photos are used only because you agree to it. The app shows no adverts, does not track you for marketing and does not sell your data.</p>`],
   ['Who can see it', html`<p>You and Ania. Other clients never can. Whoever looks after the app for Ania can also reach the data when they need to fix a problem.</p>
     <p>These companies help run the app:</p><ul>
     <li><b>Supabase</b> stores the data and photos in the EU (Ireland) and sends sign-in emails.</li>
     <li><b>GitHub</b> and <b>esm.sh</b> deliver the app’s files to your phone. They see technical details such as your internet address, not your coaching data.</li>
+    <li><b>Apple, Google, Mozilla or Microsoft</b> deliver notifications, only if you turn them on. The text is scrambled on the way, so they can’t read it.</li>
     <li><b>YouTube</b> or <b>Vimeo</b> play Ania’s exercise videos. They are contacted only when you tap to watch one, and then see technical details such as your internet address. Their own privacy terms apply.</li></ul>
     <p>Some of these companies are based outside the EU or use suppliers there. If you and Ania also chat on WhatsApp, WhatsApp’s own privacy terms apply.</p>`],
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
@@ -124,6 +127,7 @@ export function deletePage() {
         await removePicture();
         await q(sb.rpc('delete_my_account'));
       } catch (e) { err.textContent = `Your account is still here. ${e.message}`; return; }
+      await turnOff();
       try { localStorage.removeItem(`onb:${id}`); } catch { /* ignore */ }
       await sb.auth.signOut({ scope: 'local' }).catch(() => {});
       state.profile = null; state.coach = null;

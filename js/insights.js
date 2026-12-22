@@ -27,6 +27,42 @@ export async function loadData(clientId) {
 const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_at); return d >= from && d <= to; })
   .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
 
+// Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
+const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: )/;
+const AUTO_CLIENT = /^Finished .+! \d+ sets/;
+const JUST_THANKS = /^(ok(ay)?|great|perfect|cool|got it|will do|(ok(ay)?,? )?(many )?(thanks|thank you|thx)( so much| a lot| ania)?)?[\s!.\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]*$/iu;
+
+// The client's message that still needs an answer from Ania, or null. msgs are newest first.
+export function waitingFor(clientId, msgs) {
+  let finished = null;
+  for (const m of msgs) {
+    if (m.sender_id !== clientId) { if (AUTO_COACH.test(m.body)) continue; break; }
+    if (JUST_THANKS.test(m.body.trim())) continue;
+    if (!AUTO_CLIENT.test(m.body)) return m;
+    finished ||= m;
+  }
+  return finished;
+}
+
+// Which way the client wants their weight to go: 'down', 'up', 'same', or null when the goal doesn't say.
+// Goals from the welcome questions start with the choice, like "Lose fat: 6 kg by June". Others are typed freely.
+export function weightGoal(goal) {
+  const g = (goal || '').toLowerCase().replace(/’/g, "'");
+  if (/\b(maintain|keep|stay|same)\b[^.,;]*\bweight\b|\bweight\b[^.,;]*\b(the same|stable|steady)\b|\b(without|not|don't want to|avoid) (losing|gaining|lose|gain|putting on|put on)\b[^.,;]*\b(weight|kg|kilos?)\b/.test(g)) return 'same';
+  if (g.startsWith('lose fat')) return 'down';
+  if (g.startsWith('build muscle')) return 'up';
+  // "Add 20 kg to my deadlift" is about the bar, not the body.
+  const body = g.split(/[.,;:]| and /).filter((x) => !/\b(squats?|deadlifts?|bench|press|lifts?|rows?|thrusts?|curls?|pull-?ups?|chin-?ups?|1rm|pb)\b/.test(x)).join('; ');
+  const down = /\b(lose|losing|drop|shed)\b[^.,;]*\b(\d+ ?kg|kg|kilos?|weight|fat|pounds|lbs?)\b|\b(fat|weight) loss\b|\bslim/.test(body);
+  const up = /\b(gain|gaining|put on|add)\b[^.,;]*\b(\d+ ?kg|kg|kilos?|weight|muscle|mass)\b|\b(build|building) (some |more )?muscle\b|\bbulk/.test(body);
+  return down === up ? null : down ? 'down' : 'up';
+}
+
+// A set beats another when it is heavier, or the same weight for more reps.
+export const beats = (a, b) => Number(a.kg) > Number(b.kg) || (Number(a.kg) === Number(b.kg) && Number(a.reps || 0) > Number(b.reps || 0));
+export const pbGain = (pb, was) => (Number(pb.kg) > Number(was.kg) ? `${+(pb.kg - was.kg).toFixed(1)} kg` : `${pb.reps - (was.reps || 0)} rep${pb.reps - (was.reps || 0) === 1 ? '' : 's'}`);
+export const setText = (s) => `${Number(s.kg)} kg${s.reps ? ` × ${s.reps}` : ''}`;
+
 export function computeClient(p, data) {
   const t = todayISO(), from14 = addDays(t, -13), ws0 = weekStart(t);
   const ws = data.workouts.filter((w) => w.client_id === p.id);
@@ -35,7 +71,8 @@ export function computeClient(p, data) {
   const msgs = data.msgs.filter((m) => m.client_id === p.id);
 
   // Adherence parts (last 14 days)
-  const due = ws.filter((w) => w.scheduled_on >= from14 && w.scheduled_on <= t);
+  // Today's workout counts once it is done. Until midnight it isn't late.
+  const due = ws.filter((w) => w.scheduled_on >= from14 && (w.scheduled_on < t || (w.scheduled_on === t && w.completed_at)));
   const done = due.filter((w) => w.completed_at);
   const dueIds = new Set(due.map((w) => w.id));
   const plannedSets = data.items.filter((i) => dueIds.has(i.workout_id)).reduce((a, i) => a + i.sets, 0);
@@ -75,10 +112,12 @@ export function computeClient(p, data) {
     const ex = l.workout_items?.exercise, kg = Number(l.kg);
     if (!ex || !kg) continue;
     const bucket = dayOf(l.done_at) >= cut ? recentBest : best;
-    if (!bucket[ex] || kg > bucket[ex].kg) bucket[ex] = { kg, reps: l.reps, at: l.done_at };
+    const set = { kg, reps: l.reps, at: l.done_at };
+    if (!bucket[ex] || beats(set, bucket[ex])) bucket[ex] = set;
   }
-  const pbs = Object.entries(recentBest).filter(([ex, r]) => best[ex] && r.kg > best[ex].kg)
-    .map(([exercise, r]) => ({ exercise, kg: r.kg, reps: r.reps, gain: +(r.kg - best[exercise].kg).toFixed(1) }));
+  const pbs = Object.entries(recentBest).filter(([ex, r]) => best[ex] && beats(r, best[ex]))
+    .map(([exercise, r]) => ({ exercise, kg: r.kg, reps: r.reps, heavier: r.kg > best[exercise].kg, gain: pbGain(r, best[exercise]) }))
+    .sort((a, b) => b.heavier - a.heavier);
 
   // Weight
   const weights = cis.filter((c) => c.weight_kg != null).map((c) => ({ kg: Number(c.weight_kg), at: c.created_at }));
@@ -86,14 +125,16 @@ export function computeClient(p, data) {
   const nowW = weights[0]?.kg;
   const sinceStart = nowW != null && startW != null ? +(nowW - startW).toFixed(1) : null;
   const last3 = weights.slice(0, 3).map((w) => w.kg);
-  const plateau = last3.length === 3 && Math.max(...last3) - Math.min(...last3) < 0.4;
+  const way = weightGoal(p.goal);
+  // Flat weight is only a problem for someone who wants it to change.
+  const plateau = (way === 'down' || way === 'up') && last3.length === 3 && Math.max(...last3) - Math.min(...last3) < 0.4;
 
   const upcoming = ws.filter((w) => !w.completed_at && w.scheduled_on >= t && w.scheduled_on <= addDays(t, 7));
   const missed = ws.filter((w) => !w.completed_at && w.scheduled_on < t && w.scheduled_on >= addDays(t, -7));
   const pendingCheckins = cis.filter((c) => !c.reviewed_at);
-  const unanswered = msgs[0] && msgs[0].sender_id === p.id ? msgs[0] : null;
+  const unanswered = waitingFor(p.id, msgs);
 
-  return { p, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, plateau,
+  return { p, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
     upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
 }
 
@@ -122,8 +163,8 @@ export function coachInsights(stats) {
     if (s.idle != null && s.idle >= 5) out.push({ rank: 1, tone: 'risk', icon: 'bell', who: p, title: `${n} has gone quiet`, detail: `Nothing logged for ${s.idle} days`, action: { label: 'Nudge', href: chat(p.id, `Hey ${n}, missing you! How are things going? Even a 20-minute session this week keeps the momentum going. Want me to make it easier?`) } });
     else if (s.score != null && s.score < 50) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is falling behind`, detail: `Score ${s.score} · ${s.parts[0].detail} workouts in 2 weeks`, action: { label: 'Check in', href: chat(p.id, `Hi ${n}, I noticed the last two weeks have been tough to fit in. What’s getting in the way? Let’s adjust the plan together.`) } });
     if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, detail: 'Nothing scheduled for the next 7 days', action: { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
-    for (const pb of s.pbs.slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${pb.kg} kg (+${pb.gain} kg)`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${pb.kg} kg! That’s ${pb.gain} kg more than before. So proud of you 💪`) } });
-    if (s.plateau) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: 'About the same for 3 check-ins', action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });
+    for (const pb of s.pbs.slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${setText(pb)} (+${pb.gain})`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${setText(pb)}! That’s ${pb.gain} more than before. So proud of you 💪`) } });
+    if (s.plateau) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: `Wants to ${s.way === 'down' ? 'lose' : 'gain'} · same for 3 check-ins`, action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });
     if (s.lastCi?.adherence && s.lastCi.adherence <= 2 && daysAgo(s.lastCi.created_at) <= 7) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is struggling with the plan`, detail: `Rated sticking to the plan ${s.lastCi.adherence} of 5`, action: { label: 'Talk', href: chat(p.id, `Thanks for being honest in your check-in, ${n}. Let’s make the plan fit your week better. What was hardest?`) } });
     if (s.streak >= 4 && s.streak % 4 === 0 && s.weekDone > 0) out.push({ rank: 5, tone: 'win', icon: 'flame', who: p, title: `${n} is on a ${s.streak}-week streak`, detail: 'Trained every week', action: { label: 'Celebrate', href: chat(p.id, `${s.streak} weeks in a row, ${n}! That consistency is what changes everything.`) } });
   }
@@ -136,9 +177,11 @@ export function clientInsights(s) {
   const left = s.weekPlanned - s.weekDone;
   if (s.missed.length) out.push({ tone: 'risk', icon: 'today', title: `You missed ${s.missed[0].title}`, detail: 'It’s not too late: do it today', action: { label: 'Start', href: `#/me/workout/${s.missed[0].id}` } });
   if (s.ciAge == null || s.ciAge >= 7) out.push({ tone: 'plan', icon: 'clip', title: 'Your weekly check-in is due', detail: 'Weight, measurements and photos · 3 min', action: { label: 'Check in', href: '#/me/checkin' } });
-  for (const pb of s.pbs.slice(0, 2)) out.push({ tone: 'win', icon: 'trophy', title: `New best: ${pb.exercise}`, detail: `${pb.kg} kg, ${pb.gain} kg more than before`, action: { label: 'See progress', href: '#/me/progress' } });
+  for (const pb of s.pbs.slice(0, 2)) out.push({ tone: 'win', icon: 'trophy', title: `New best: ${pb.exercise}`, detail: `${setText(pb)}, ${pb.gain} more than before`, action: { label: 'See progress', href: '#/me/progress' } });
   if (s.volPrev && s.volNow > s.volPrev) out.push({ tone: 'win', icon: 'trend', title: `You’ve lifted ${Math.round(((s.volNow - s.volPrev) / s.volPrev) * 100)}% more than last week`, detail: `${Math.round(s.volNow).toLocaleString()} kg moved so far`, action: { label: 'Progress', href: '#/me/progress' } });
-  if (s.sinceStart != null && s.sinceStart !== 0 && s.nowW != null) out.push({ tone: 'win', icon: 'scale', title: `${s.sinceStart < 0 ? 'Down' : 'Up'} ${Math.abs(s.sinceStart)} kg since you started`, detail: `From ${s.startW} kg to ${s.nowW} kg`, action: { label: 'Progress', href: '#/me/progress' } });
+  // Celebrate only a change they want, say it plainly when the goal isn't about weight, and stay quiet otherwise.
+  const moved = s.sinceStart > 0 ? 'up' : 'down', wanted = s.way === moved;
+  if (s.sinceStart && s.nowW != null && (wanted || !s.way)) out.push({ tone: wanted ? 'win' : 'plan', icon: 'scale', title: `${s.sinceStart < 0 ? 'Down' : 'Up'} ${Math.abs(s.sinceStart)} kg since you started`, detail: `From ${s.startW} kg to ${s.nowW} kg`, action: { label: 'Progress', href: '#/me/progress' } });
   if (left === 1) out.push({ tone: 'plan', icon: 'flame', title: 'One more workout to complete your week', detail: s.streak ? `Keep your ${s.streak}-week streak going` : 'Start a streak this week' });
   return out;
 }

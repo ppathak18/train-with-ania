@@ -4,8 +4,11 @@ import { sb, state, go, q, photoUrl, seePeople } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
 import { signout } from './main.js';
+import { pushAsk, fillAsk, askHandlers, pushCard, pushHandlers, fillPush } from './push.js';
 import { pictureCard, pictureHandlers } from './account.js';
-import { libraryRoute, loadLibrary, pickExercises, same } from './library.js';
+import { libraryRoute, loadLibrary } from './library.js';
+import { itemsEditor, copyItems } from './items.js';
+import { programsRoute, startPage, programCard, clientPrograms, stopProgram } from './programs.js';
 
 let badge = 0;
 const tabs = () => [
@@ -25,10 +28,11 @@ async function refreshBadge() {
 export async function route(parts) {
   loading();
   await refreshBadge();
-  const [a, b, c] = parts;
+  const [a, b, c, d] = parts;
   if (!a) return today();
   if (a === 'clients') return clients();
   if (a === 'client' && c === 'new') return builder(b);
+  if (a === 'client' && c === 'program') return startPage(b, d);
   if (a === 'client') return clientPage(b);
   if (a === 'workout') return c === 'edit' ? builder(null, b) : workoutPage(b);
   if (a === 'checkin') return checkinPage(b);
@@ -38,6 +42,7 @@ export async function route(parts) {
     seePeople([p]);
     return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages' });
   }
+  if (a === 'programs') return programsRoute(parts.slice(1));
   if (a === 'library') return libraryRoute(parts.slice(1));
   if (a === 'settings') return settings();
   go('#/coach');
@@ -98,6 +103,8 @@ async function today() {
       <a class="kpi" href="#/coach/messages"><b>${badge}</b><span class="xs">Unread messages</span></a>
     </div>
 
+    ${pushAsk()}
+
     <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
       ${ins.length ? html`${insightRows(showAll ? ins : ins.slice(0, 6), { showWho: true })}
         ${ins.length > 6 ? html`<button class="link" data-act="more" style="display:block;margin:6px auto 0">${showAll ? 'Show fewer' : `Show all ${ins.length}`}</button>` : ''}`
@@ -110,7 +117,8 @@ async function today() {
       : html`<div class="card pad s">Nothing scheduled for today.</div>`}</div>
 
     ${data.people.length ? '' : html`<div class="hero hero-ember" style="display:flex;flex-direction:column;align-items:flex-start">${mark('people', 56)}<div class="big" style="font-size:22px">Invite your first client</div><div class="dim" style="margin:4px 0 12px">Share your link on WhatsApp. They join in a minute.</div><a class="btn" href="#/coach/settings" style="background:#fff;color:var(--on-light)">Get invite link</a></div>`}
-  </div>${bar('today')}`, { more() { showAll = !showAll; draw(true); document.querySelector('[data-act=more]')?.focus({ preventScroll: true }); } }, { keep });
+  </div>${bar('today')}`, { ...askHandlers, more() { showAll = !showAll; draw(true); document.querySelector('[data-act=more]')?.focus({ preventScroll: true }); } }, { keep });
+    fillAsk();
   draw();
 }
 
@@ -157,10 +165,11 @@ async function clientPage(id) {
   const s = computeClient(p, data);
   const b = scoreBand(s.score);
   const ins = coachInsights([s]);
-  const [blocks, saved] = await Promise.all([progressBlocks(p, data), q(sb.from('client_notes').select('notes').eq('client_id', id).limit(1))]);
+  const [blocks, programs, saved] = await Promise.all([progressBlocks(p, data), clientPrograms(id), q(sb.from('client_notes').select('notes').eq('client_id', id).limit(1))]);
   const ws = [...data.workouts].sort((a, b2) => b2.scheduled_on.localeCompare(a.scheduled_on)).slice(0, 20);
   const cis = data.checkins.slice(0, 10);
   const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Experience', p.experience], ['Trains', p.train_where], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
+  const first = (p.full_name || 'this client').split(' ')[0];
   const wa = waNumber(p.phone) ? 'https://wa.me/' + waNumber(p.phone) : null;
   mount(html`<div class="page notabs">
     ${back('#/coach/clients', 'Clients')}
@@ -170,6 +179,7 @@ async function clientPage(id) {
       <a class="btn ghost" href="#/coach/chat/${p.id}">${icon.chat({ size: 18 })} Message</a>
       <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18 })} Workout</a>
     </div>
+    ${programCard(id, programs)}
 
     <section class="card pad" style="display:flex;flex-direction:column;gap:14px" aria-label="Score">
       <div style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
@@ -195,6 +205,7 @@ async function clientPage(id) {
     <button class="btn danger" data-act="status">${p.status === 'active' ? 'Pause this client' : 'Make active again'}</button>
   </div>`, {
     async notes(f) { await q(sb.from('client_notes').upsert({ client_id: id, notes: formData(f).coach_notes, updated_at: new Date().toISOString() })); toast('Notes saved'); },
+    async stopprogram(el) { if (await stopProgram(programs.find((x) => x.id === el.dataset.id), first)) go('#/coach/client/' + id); },
     async status() { await q(sb.from('profiles').update({ status: p.status === 'active' ? 'paused' : 'active' }).eq('id', id)); go('#/coach/client/' + id); },
   });
 }
@@ -212,26 +223,8 @@ async function builder(clientId, editId) {
     loadLibrary(),
     old ? [] : q(sb.from('workouts').select('id, title, client_id, scheduled_on, profiles(full_name)').order('created_at', { ascending: false }).limit(30)),
   ]);
-  const inLib = (name) => { const x = lib.find((e) => same(e.name, name)); return !x ? '' : x.video_url ? 'From your library, with video' : 'From your library, no video yet'; };
-  const blank = () => ({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' });
-  const from = (w, keepId) => w.workout_items.sort((x, y) => x.position - y.position).map(({ id, exercise, sets, reps, load, rest_s, cue }) => ({ ...(keepId ? { id } : {}), exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
-  let items = old ? from(old, true) : [blank()];
   const name1 = (p.full_name || '').split(' ')[0] || 'client';
-  const itemRow = (it, i) => html`<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
-    <div style="display:flex;gap:10px;align-items:center"><span class="av" style="width:28px;height:28px;font-size:13px">${i + 1}</span>
-      <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" list="lib" data-change="named" autocomplete="off" required>
-      <button type="button" class="tick" data-act="remove" data-i="${i}" aria-label="Remove exercise ${i + 1}" style="color:var(--muted)">${icon.trash({ size: 20 })}</button></div>
-    <div class="xs inlib" id="lib-${i}">${inLib(it.exercise)}</div>
-    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
-      <label class="field"><span>Sets</span><input class="in" data-i="${i}" data-k="sets" inputmode="numeric" value="${it.sets}"></label>
-      <label class="field"><span>Reps</span><input class="in" data-i="${i}" data-k="reps" value="${it.reps}"></label>
-      <label class="field"><span>Load</span><input class="in" data-i="${i}" data-k="load" value="${it.load}" placeholder="20 kg"></label>
-      <label class="field"><span>Rest s</span><input class="in" data-i="${i}" data-k="rest_s" inputmode="numeric" value="${it.rest_s ?? ''}"></label>
-    </div>
-    <input class="in" data-i="${i}" data-k="cue" value="${it.cue || ''}" placeholder="Coaching cue (optional)" aria-label="Exercise ${i + 1} cue">
-  </div>`;
-  const drawItems = () => { document.getElementById('items').innerHTML = items.map((it, i) => String(itemRow(it, i))).join(''); };
-  const read = () => document.querySelectorAll('#items [data-k]').forEach((el) => { items[+el.dataset.i][el.dataset.k] = el.value; });
+  const ed = itemsEditor(old ? copyItems(old.workout_items, true) : [], lib, (it) => !(it.id && logged(it.id)) || confirm(`${name1} already logged sets for ${it.exercise}. If you remove it and save, those sets are deleted too.`));
 
   mount(html`<div class="page notabs">
     ${old ? back('#/coach/workout/' + editId, old.title) : back('#/coach/client/' + clientId, p.full_name || 'Client')}
@@ -244,44 +237,20 @@ async function builder(clientId, editId) {
         <label class="field"><span>Date</span><input class="in" name="scheduled_on" type="date" value="${old?.scheduled_on || addDays(todayISO(), 1)}" required></label>
         <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" placeholder="Focus for today, how it should feel">${old?.note || ''}</textarea></label>
       </div>
-      <div id="items" style="display:flex;flex-direction:column;gap:12px"></div>
-      <datalist id="lib">${lib.map((x) => html`<option value="${x.name}"></option>`)}</datalist>
-      <button type="button" class="btn ghost" data-act="pick">${icon.dumbbell({ size: 20 })} Choose from library</button>
-      <button type="button" class="btn ghost" data-act="add" style="border:1px dashed var(--edge-strong)">${icon.plus({ size: 18 })} Add exercise</button>
+      ${ed.view}
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">${old ? `Save and tell ${name1}` : 'Save and send to client'}</button>
     </form></div>`, {
-    add() { read(); items.push(blank()); drawItems(); document.getElementById('items').lastElementChild.classList.add('add-in'); document.querySelector(`[data-i="${items.length - 1}"][data-k=exercise]`).focus(); },
-    named(el) { document.getElementById('lib-' + el.dataset.i).textContent = inLib(el.value); },
-    pick() {
-      pickExercises(lib, (names) => {
-        read(); items = items.filter((it) => it.id || it.exercise.trim());
-        items.push(...names.map((exercise) => ({ ...blank(), exercise }))); drawItems();
-        document.querySelector(`[data-i="${items.length - names.length}"][data-k=sets]`).scrollIntoView({ block: 'center' });
-      });
-    },
-    remove(el) {
-      read();
-      const it = items[+el.dataset.i];
-      if (it.id && logged(it.id) && !confirm(`${name1} already logged sets for ${it.exercise}. If you remove it and save, those sets are deleted too.`)) return;
-      items.splice(+el.dataset.i, 1); if (!items.length) items.push(blank()); drawItems();
-    },
+    ...ed.handlers,
     async copy(el) {
       if (!el.value) return;
       const w = await q(sb.from('workouts').select('title, note, workout_items(*)').eq('id', el.value).single());
-      items = from(w);
+      ed.set(copyItems(w.workout_items));
       document.getElementById('title').value = w.title; document.getElementById('note').value = w.note || '';
-      drawItems();
     },
     async save(f) {
-      read();
-      const d = formData(f), err = f.querySelector('#err');
-      const clean = items.filter((it) => it.exercise.trim());
+      const d = formData(f), err = f.querySelector('#err'), { clean, rows } = ed.result();
       if (!clean.length) { err.textContent = 'Add at least one exercise.'; return; }
-      const rows = clean.map((it, i) => ({
-        position: i, exercise: it.exercise.trim(), sets: Math.max(1, Math.min(20, parseInt(it.sets, 10) || 3)),
-        reps: String(it.reps || '10').trim(), load: String(it.load || '').trim() || null, rest_s: num(it.rest_s), cue: String(it.cue || '').trim() || null,
-      }));
       const short = clean.findIndex((it, i) => it.id && logged(it.id) > rows[i].sets);
       if (short >= 0) { const n = logged(clean[short].id); err.textContent = `${name1} already logged set ${n} of ${rows[short].exercise}. Keep at least ${n} set${n > 1 ? 's' : ''}.`; return; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
@@ -303,7 +272,7 @@ async function builder(clientId, editId) {
       } catch (e) { err.textContent = e.message; btn.disabled = false; }
     },
   });
-  drawItems();
+  ed.draw();
 }
 
 // ── One workout (what the client logged) ──
@@ -373,7 +342,8 @@ async function settings() {
   const s = (await q(sb.from('settings').select('*').limit(1)))[0];
   const link = () => `${location.origin}${location.pathname}#/signup?code=${encodeURIComponent(s.join_code)}`;
   mount(html`<div class="page"><h1 style="padding:0 4px">Settings</h1>
-    <div class="card"><a class="row" href="#/coach/library"><span class="ic-wrap">${icon.dumbbell()}</span><div class="grow"><div class="t">Exercise library</div><div class="s">Your exercises and how-to videos</div></div>${chev()}</a></div>
+    <div class="card"><a class="row" href="#/coach/programs"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">Programs</div><div class="s">Plan weeks once, give them to any client</div></div>${chev()}</a>
+      <a class="row" href="#/coach/library"><span class="ic-wrap">${icon.dumbbell()}</span><div class="grow"><div class="t">Exercise library</div><div class="s">Your exercises and how-to videos</div></div>${chev()}</a></div>
     <div><h2 class="sh">Invite clients</h2><div class="card pad" style="display:flex;flex-direction:column;gap:12px">
       <p class="s" style="margin:0">Send this link to a new client. It fills in your join code for them.</p>
       <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--fill)">${link()}</div>
@@ -387,6 +357,7 @@ async function settings() {
     <form data-form="name"><h2 class="sh">Your name in the app</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <input class="in" name="full_name" value="${state.profile.full_name}" required aria-label="Your name">
       <button class="btn ghost" type="submit" style="">Save name</button></div></form>
+    ${pushCard()}
     ${pictureCard()}
     <div class="card"><a class="row" href="#/password"><div class="grow"><div class="t">Change password</div><div class="s">${state.profile.email}</div></div></a></div>
     <a class="link" href="#/privacy" style="align-self:center">Privacy notice for clients</a>
@@ -401,7 +372,9 @@ async function settings() {
       toast('Join code saved');
     },
     ...pictureHandlers,
+    ...pushHandlers,
     async name(f) { state.profile = await q(sb.from('profiles').update({ full_name: formData(f).full_name.trim() }).eq('id', meId()).select().single()); toast('Saved'); },
     signout,
   });
+  fillPush();
 }

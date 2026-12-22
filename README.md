@@ -41,7 +41,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
 
-If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library). Run them before pushing the matching app version.
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 
@@ -56,3 +56,11 @@ Plain HTML, CSS and JavaScript modules (no build step), Supabase for logins, dat
 ## Releasing
 
 Change every `v=` in `index.html` to a new value before pushing. Phones keep files for up to 10 minutes, and this makes them load one matching set.
+
+## Phone notifications
+
+1. Supabase › Edge Functions: create a function named `push` with the code in `supabase/functions/push/index.ts`, and turn **Verify JWT** off. The database signs its own calls.
+2. Run `supabase/migrations-008-notifications.sql` (already part of `schema.sql`). `push_config.url` must be this project's address.
+3. The signing keys are made on first use and stay in `push_config`. Don't delete that row: every phone would have to turn notifications on again.
+
+On iPhone, notifications only work once the app is on the Home Screen (iOS 16.4 or newer).

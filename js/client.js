@@ -1,8 +1,10 @@
 import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark } from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
+import { clientPrograms, programLine, myProgram } from './programs.js';
+import { pushAsk, fillAsk, askHandlers } from './push.js';
 import { howButton, showHow } from './library.js';
 import { chatView } from './chat.js';
-import { loadData, computeClient, clientInsights, weekStart } from './insights.js';
+import { loadData, computeClient, clientInsights, weekStart, beats, setText } from './insights.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
@@ -20,6 +22,7 @@ export async function route(parts) {
   loading();
   if (!parts[0]) return today();
   if (parts[0] === 'workout') return workout(parts[1]);
+  if (parts[0] === 'program') return myProgram(me().id, parts[1]);
   if (parts[0] === 'workouts') return allWorkouts();
   if (parts[0] === 'checkin') return checkin(parts[1]);
   if (parts[0] === 'progress') return progress();
@@ -32,12 +35,13 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 // ── Today ──
 async function today() {
   const p = me();
-  const [data, upcoming, lastMsg, unread] = await Promise.all([
+  const [data, upcoming, lastMsg, unread, programs] = await Promise.all([
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(5)),
     q(sb.from('messages').select('body, created_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(1)),
     unreadCount(),
+    clientPrograms(p.id),
   ]);
   const s = computeClient(p, data);
   const ins = clientInsights(s);
@@ -67,6 +71,10 @@ async function today() {
       <div class="dim">${s.streak ? `${s.streak}-week streak` : 'Finish one workout to start a streak'}${s.volNow ? ` · ${kg(s.volNow)} lifted` : ''}</div>
     </section>
 
+    ${pushAsk()}
+
+    ${programs[0] ? html`<a href="#/me/program/${programs[0].id}" class="card row"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
+
     ${next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:12px;text-decoration:none">
       <div class="lab">${next.scheduled_on < todayISO() ? 'Catch up · ' + fmtDay(next.scheduled_on) : 'Next workout · ' + fmtDay(next.scheduled_on)}</div>
       <div><div class="big">${next.title}</div><div class="dim" style="color:#fff;margin-top:6px">${next.workout_items.length} exercises · about ${mins} min</div></div>
@@ -86,13 +94,16 @@ async function today() {
     ${upcoming.length > 1 ? html`<div><h2 class="sh">Coming up</h2><div class="card">${upcoming.slice(1).map((w) => html`
       <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
     <a class="link" href="#/me/workouts" style="align-self:center">All workouts</a>
-  </div>${tabBar(tabs(unread), 'today')}`);
+  </div>${tabBar(tabs(unread), 'today')}`, askHandlers);
+  fillAsk();
 }
 
 async function allWorkouts() {
-  const ws = await q(sb.from('workouts').select('id, title, scheduled_on, completed_at').eq('client_id', me().id).order('scheduled_on', { ascending: false }).limit(60));
+  const get = (b) => q(b(sb.from('workouts').select('id, title, scheduled_on, completed_at').eq('client_id', me().id)).limit(60)), t = todayISO();
+  const [soon, past] = await Promise.all([get((b) => b.gt('scheduled_on', t).order('scheduled_on')), get((b) => b.lte('scheduled_on', t).order('scheduled_on', { ascending: false }))]);
+  const list = (title, ws) => (ws.length ? html`<div><h2 class="sh">${title}</h2><div class="card">${ws.map((w) => html`<a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < t ? html`<span class="pill bad">Missed</span>` : ''}${chev()}</a>`)}</div></div>` : '');
   mount(html`<div class="page">${back('#/me', 'Today')}<h1 class="sm">Workouts</h1>
-    ${ws.length ? html`<div class="card">${ws.map((w) => html`<a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < todayISO() ? html`<span class="pill bad">Missed</span>` : ''}${chev()}</a>`)}</div>` : html`<p class="empty">No workouts yet.</p>`}
+    ${soon.length || past.length ? html`${list('Coming up', soon)}${list('Today and earlier', past)}` : html`<p class="empty">No workouts yet.</p>`}
   </div>${tabBar(tabs(0), 'today')}`);
 }
 
@@ -111,7 +122,7 @@ async function workout(id) {
     const ex = r.workout_items?.exercise;
     if (!lastTime[ex]) lastTime[ex] = { workout_id: r.workout_id, sets: [] };
     if (lastTime[ex].workout_id === r.workout_id) lastTime[ex].sets.push(r);
-    if (r.kg != null && (bestBefore[ex] == null || Number(r.kg) > bestBefore[ex])) bestBefore[ex] = Number(r.kg);
+    if (Number(r.kg) && (!bestBefore[ex] || beats(r, bestBefore[ex]))) bestBefore[ex] = r;
   }
   for (const ex in lastTime) lastTime[ex].sets.sort((a, b) => a.set_no - b.set_no);
   const logged = (itemId, n) => logs.find((l) => l.item_id === itemId && l.set_no === n);
@@ -224,8 +235,8 @@ async function workout(id) {
     if (mins > 240) mins = null;
     const pbs = [];
     for (const it of items) {
-      const top = Math.max(0, ...logs.filter((l) => l.item_id === it.id).map((l) => Number(l.kg) || 0));
-      if (top && bestBefore[it.exercise] != null && top > bestBefore[it.exercise]) pbs.push(`${it.exercise}: ${top} kg`);
+      const top = logs.filter((l) => l.item_id === it.id && Number(l.kg)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
+      if (top && bestBefore[it.exercise] && beats(top, bestBefore[it.exercise])) pbs.push(`${it.exercise}: ${setText(top)}`);
     }
     const msg = `Finished ${w.title}! ${logs.length} sets${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbs.join(', ')}` : ''}.`;
     mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
@@ -356,7 +367,7 @@ export async function progressBlocks(p, data) {
   const pbs = {};
   for (const l of data.logs) {
     const ex = l.workout_items?.exercise; if (!ex || l.kg == null) continue;
-    if (!pbs[ex] || Number(l.kg) > Number(pbs[ex].kg)) pbs[ex] = l;
+    if (!pbs[ex] || beats(l, pbs[ex])) pbs[ex] = l;
   }
   const full = await q(sb.from('checkins').select('created_at, photo_front, photo_side, photo_back, waist_cm, hips_cm, chest_cm').eq('client_id', p.id).order('created_at'));
   const withPhotos = full.filter((c) => c.photo_front || c.photo_side || c.photo_back);

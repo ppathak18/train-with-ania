@@ -271,3 +271,14 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
 .inlib{margin-left:40px}
 .inlib:empty{display:none}
 .ic-wrap{display:flex;flex:none}
+
+/* Programs: a row of weeks to choose from */
+.weeks{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:6px 16px;scrollbar-width:none;scroll-padding:0 16px}
+.weeks::-webkit-scrollbar{display:none}
+.weeks .chip{height:44px;border-radius:22px;padding:0 16px;background:var(--fill);white-space:nowrap}
+.weeks .chip[aria-pressed=true]{background:#fff;color:var(--on-light)}
+
+/* Notifications */
+.steps{margin:0;padding:2px 20px 18px 38px;color:var(--ink);font-size:15px;line-height:22px}
+.steps li+li{margin-top:6px}
+.ask{display:flex;flex-direction:column;gap:14px}

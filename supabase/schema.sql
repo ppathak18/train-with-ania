@@ -1,8 +1,9 @@
 -- Train with Ania · database schema (stage 1)
 -- Run once in Supabase: Dashboard › SQL Editor › New query › paste › Run.
--- BEFORE running, change the two values in the "settings" insert near the end:
+-- BEFORE running, change the values at the very end:
 --   coach_email: the email Ania will sign up with (she becomes the coach)
 --   join_code:   the code clients type when they sign up (Ania can change it later in the app)
+--   YOUR-PROJECT: this project's address, for phone notifications
 
 
 -- ───────────── Tables ─────────────
@@ -43,6 +44,41 @@ create table public.client_notes (
   updated_at timestamptz not null default now()
 );
 
+-- A program is a plan Ania can give to any client. Only she sees these two tables.
+create table public.programs (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) between 1 and 80),
+  weeks int not null default 4 check (weeks between 1 and 16),
+  note text check (length(note) <= 1000),
+  created_at timestamptz not null default now()
+);
+-- One training day in one week. day: 1 is Monday, 7 is Sunday. items: a list of exercises, in order.
+create table public.program_days (
+  id uuid primary key default gen_random_uuid(),
+  program_id uuid not null references public.programs(id) on delete cascade,
+  week int not null check (week between 1 and 16),
+  day int not null check (day between 1 and 7),
+  title text not null check (length(trim(title)) between 1 and 120),
+  note text check (length(note) <= 2000),
+  items jsonb not null default '[]' check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) between 1 and 40),
+  unique (program_id, week, day)
+);
+
+-- A program given to a client. Its workouts are copied, so changing the program later doesn't change them.
+create table public.client_programs (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  program_id uuid references public.programs(id) on delete set null,
+  name text not null,
+  note text,
+  weeks int not null,
+  starts_on date not null check (extract(isodow from starts_on) = 1),
+  ends_on date not null,
+  created_at timestamptz not null default now()
+);
+create index client_programs_client on public.client_programs (client_id, starts_on);
+create index client_programs_program on public.client_programs (program_id);
+
 create table public.workouts (
   id uuid primary key default gen_random_uuid(),
   client_id uuid not null references public.profiles(id) on delete cascade,
@@ -50,9 +86,11 @@ create table public.workouts (
   scheduled_on date not null default current_date,
   note text,
   completed_at timestamptz,
+  client_program_id uuid references public.client_programs(id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index on public.workouts (client_id, scheduled_on);
+create index workouts_client_program on public.workouts (client_program_id);
 
 -- Ania's exercise library: how to do it, and a video link.
 create table public.exercises (
@@ -250,16 +288,82 @@ end $$;
 create trigger link_item before insert or update of exercise on public.workout_items
   for each row execute function public.link_item();
 
--- Adding an exercise links workouts already made; renaming it renames it there too, so "last time" keeps working.
+-- Adding an exercise links workouts already made; renaming it renames it there and in programs, so "last time" keeps working.
 create or replace function public.link_exercise() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   update workout_items set exercise = new.name
     where (exercise_id = new.id and exercise <> new.name) or (exercise_id is null and lower(trim(exercise)) = lower(new.name));
+  if tg_op = 'UPDATE' then
+    if old.name <> new.name then
+      update program_days d set items = (
+        select jsonb_agg(case when lower(trim(i.v ->> 'exercise')) = lower(old.name) then jsonb_set(i.v, '{exercise}', to_jsonb(new.name)) else i.v end order by i.n)
+        from jsonb_array_elements(d.items) with ordinality i(v, n))
+      where exists (select 1 from jsonb_array_elements(d.items) i(v) where lower(trim(i.v ->> 'exercise')) = lower(old.name));
+    end if;
+  end if;
   return null;
 end $$;
 create trigger link_exercise after insert or update of name on public.exercises
   for each row execute function public.link_exercise();
+
+-- Stop a client's program from a date: planned workouts from then on go, anything with logged sets stays.
+create or replace function public.stop_program(p_id uuid, p_from date) returns int
+language plpgsql set search_path = public as $$
+declare n int;
+begin
+  if not is_coach() then raise exception 'Only the coach can do this'; end if;
+  delete from workouts w where w.client_program_id = p_id and w.completed_at is null and w.scheduled_on >= p_from
+    and not exists (select 1 from set_logs l where l.workout_id = w.id);
+  get diagnostics n = row_count;
+  delete from client_programs where id = p_id and starts_on >= p_from;
+  update client_programs set ends_on = least(ends_on, p_from - 1) where id = p_id;
+  return n;
+end $$;
+
+-- Give a program to a client: all its workouts are made in one go, or none if something is wrong.
+-- p_days moves training days, for example {"1": 2} puts Monday's workout on Tuesday.
+create or replace function public.start_program(p_client uuid, p_program uuid, p_start date, p_today date,
+  p_days jsonb default '{}', p_replace boolean default false, p_message text default null) returns uuid
+language plpgsql set search_path = public as $$
+declare p programs; d program_days; cp uuid; w uuid; dt date; last date; n int := 0; old client_programs;
+begin
+  if not is_coach() then raise exception 'Only the coach can do this'; end if;
+  -- One at a time per client, so a double tap can't start it twice.
+  perform 1 from profiles where id = p_client and role = 'client' for update;
+  if not found then raise exception 'That client was not found'; end if;
+  select * into p from programs where id = p_program;
+  if not found then raise exception 'That program was not found'; end if;
+  if extract(isodow from p_start) <> 1 then raise exception 'A program starts on a Monday'; end if;
+  if exists (select 1 from (select distinct coalesce((p_days ->> x.day::text)::int, x.day) m from program_days x where x.program_id = p_program and x.week <= p.weeks) y where m not between 1 and 7)
+    or (select count(distinct x.day) <> count(distinct coalesce((p_days ->> x.day::text)::int, x.day)) from program_days x where x.program_id = p_program and x.week <= p.weeks) then
+    raise exception 'Choose a different day for each workout';
+  end if;
+  last := p_start + p.weeks * 7 - 1;
+  for old in select * from client_programs where client_id = p_client and starts_on <= last and ends_on >= greatest(p_start, p_today) loop
+    if not p_replace then raise exception 'This client already has a program in those weeks'; end if;
+    perform stop_program(old.id, greatest(p_start, p_today));
+  end loop;
+  insert into client_programs (client_id, program_id, name, note, weeks, starts_on, ends_on)
+    values (p_client, p_program, p.name, p.note, p.weeks, p_start, last) returning id into cp;
+  for d in select * from program_days where program_id = p_program and week <= p.weeks order by week, day loop
+    dt := p_start + (d.week - 1) * 7 + coalesce((p_days ->> d.day::text)::int, d.day) - 1;
+    continue when dt < p_today;
+    insert into workouts (client_id, title, scheduled_on, note, client_program_id) values (p_client, d.title, dt, d.note, cp) returning id into w;
+    insert into workout_items (workout_id, position, exercise, sets, reps, load, rest_s, cue)
+      select w, i.n - 1, i.v ->> 'exercise', coalesce((i.v ->> 'sets')::int, 3), coalesce(i.v ->> 'reps', '10'), i.v ->> 'load', (i.v ->> 'rest_s')::numeric::int, i.v ->> 'cue'
+      from jsonb_array_elements(d.items) with ordinality i(v, n);
+    n := n + 1;
+  end loop;
+  if n = 0 then raise exception 'This program has no workouts left to plan from that week'; end if;
+  if p_message is not null then insert into messages (client_id, sender_id, body) values (p_client, auth.uid(), p_message); end if;
+  return cp;
+end $$;
+revoke all on function public.stop_program(uuid, date) from public, anon;
+revoke all on function public.start_program(uuid, uuid, date, date, jsonb, boolean, text) from public, anon;
+grant execute on function public.stop_program(uuid, date) to authenticated;
+grant execute on function public.start_program(uuid, uuid, date, date, jsonb, boolean, text) to authenticated;
+
 
 -- ───────────── API access (row level security below decides which rows) ─────────────
 
@@ -273,6 +377,7 @@ grant execute on function public.is_coach() to authenticated;
 revoke all on public.settings from anon;
 revoke all on public.client_notes from anon;
 revoke all on public.exercises from anon;
+revoke all on public.programs, public.program_days, public.client_programs from anon;
 
 -- ───────────── Row level security ─────────────
 
@@ -282,6 +387,9 @@ alter table public.client_notes enable row level security;
 alter table public.workouts enable row level security;
 alter table public.exercises enable row level security;
 alter table public.workout_items enable row level security;
+alter table public.programs enable row level security;
+alter table public.program_days enable row level security;
+alter table public.client_programs enable row level security;
 alter table public.set_logs enable row level security;
 alter table public.checkins enable row level security;
 alter table public.messages enable row level security;
@@ -308,6 +416,11 @@ create policy "coach writes items" on public.workout_items for all using (is_coa
 create policy "members see the library" on public.exercises for select
   using (is_coach() or exists (select 1 from profiles p where p.id = auth.uid()));
 create policy "coach writes the library" on public.exercises for all using (is_coach()) with check (is_coach());
+
+create policy "only the coach" on public.programs for all using (is_coach()) with check (is_coach());
+create policy "only the coach" on public.program_days for all using (is_coach()) with check (is_coach());
+create policy "client sees own programs" on public.client_programs for select using (client_id = auth.uid() or is_coach());
+create policy "coach writes client programs" on public.client_programs for all using (is_coach()) with check (is_coach());
 
 create policy "see own logs" on public.set_logs for select using (client_id = auth.uid() or is_coach());
 create policy "client logs own sets" on public.set_logs for insert with check (
@@ -370,7 +483,136 @@ grant execute on function public.delete_my_account() to authenticated;
 
 alter publication supabase_realtime add table public.messages;
 
+-- ───────────── Phone notifications ─────────────
+-- These also need the Edge Function in supabase/functions/push (see the top of that file).
+
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+-- Where to send, the secret the database signs its calls with, and the keys the function makes. Nobody in the app can read it.
+create table public.push_config (
+  id int primary key default 1 check (id = 1),
+  url text not null,
+  secret text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  public_key text,
+  private_key jsonb
+);
+-- One row per phone or browser with notifications on. Used only through the functions below.
+create table public.push_subs (
+  id uuid primary key default gen_random_uuid(),
+  person_id uuid not null references public.profiles(id) on delete cascade,
+  endpoint text not null unique check (length(endpoint) <= 1000 and endpoint ~ '^https://([a-z0-9-]+\.)*(googleapis\.com|google\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)/'),
+  p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{87}$'),
+  auth text not null check (auth ~ '^[A-Za-z0-9_-]{22}$'),
+  tz text not null default 'UTC',
+  created_at timestamptz not null default now()
+);
+create index push_subs_person on public.push_subs (person_id);
+alter table public.push_config enable row level security;
+alter table public.push_subs enable row level security;
+revoke all on public.push_config, public.push_subs from anon, authenticated;
+grant select, update on public.push_config to service_role;
+grant select, delete on public.push_subs to service_role;
+
+alter table public.profiles add column if not exists reminders boolean not null default true;
+alter table public.profiles add column if not exists reminded_on date;
+
+-- Turn notifications on for this phone. If someone else used it before, it stops getting theirs.
+create or replace function public.save_push(p_endpoint text, p_p256dh text, p_auth text, p_tz text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from profiles where id = auth.uid()) then raise exception 'Please sign in first'; end if;
+  delete from push_subs where endpoint = p_endpoint;
+  insert into push_subs (person_id, endpoint, p256dh, auth, tz) values (auth.uid(), p_endpoint, p_p256dh, p_auth,
+    coalesce((select name from pg_timezone_names where name = p_tz limit 1), 'UTC'));
+  delete from push_subs where person_id = auth.uid() and id not in (select id from push_subs where person_id = auth.uid() order by created_at desc, id limit 10);
+end $$;
+create or replace function public.remove_push(p_endpoint text) returns void
+language sql security definer set search_path = public as $$
+  delete from push_subs where endpoint = p_endpoint and person_id = auth.uid();
+$$;
+
+-- Hands a notification to the Edge Function. It never stops the message or check-in it is about.
+create or replace function public.push_to(people uuid[], title text, body text, url text, tag text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c push_config;
+begin
+  if not exists (select 1 from push_subs where person_id = any(people)) then return; end if;
+  select * into c from push_config where id = 1;
+  if not found then return; end if;
+  perform net.http_post(url := c.url, body := jsonb_build_object('people', to_jsonb(people), 'title', title, 'body', body, 'url', url, 'tag', tag),
+    headers := jsonb_build_object('content-type', 'application/json', 'x-push-secret', c.secret), timeout_milliseconds := 15000);
+exception when others then raise warning 'notification not sent: %', sqlerrm;
+end $$;
+
+create or replace function public.test_push() returns void
+language sql security definer set search_path = public as $$
+  select push_to(array[auth.uid()], 'Notifications are on', 'This is how they will look.', '#/', 'test');
+$$;
+
+-- What the phone shows never includes the message itself, because other people can see a lock screen.
+create or replace function public.push_message() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text; t text; b text; u text := '#/me';
+begin
+  select coalesce(nullif(full_name, ''), 'Someone') into who from profiles where id = new.sender_id;
+  if new.sender_id = new.client_id then
+    perform push_to(array(select id from profiles where role = 'coach'), who, 'Sent you a message', '#/coach/chat/' || new.client_id, 'chat-' || new.client_id);
+    return null;
+  end if;
+  -- These openings are written by the app itself when Ania plans or reviews something.
+  if new.body like 'New workout for %' then t := 'New workout'; b := who || ' planned a workout for you';
+  elsif new.body like 'I changed your workout for %' then t := 'Workout changed'; b := who || ' updated your plan';
+  elsif new.body like 'Your new program is ready: %' then t := 'New program'; b := who || ' has planned your next weeks';
+  elsif new.body like 'I reviewed your check-in: %' then t := 'Check-in reviewed'; b := who || ' has replied';
+  else t := who; b := 'Sent you a message'; u := '#/me/chat';
+  end if;
+  perform push_to(array[new.client_id], t, b, u, case when u = '#/me/chat' then 'chat' else 'plan' end);
+  return null;
+exception when others then raise warning 'notification not sent: %', sqlerrm; return null;
+end $$;
+create trigger push_message after insert on public.messages for each row execute function public.push_message();
+
+create or replace function public.push_checkin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform push_to(array(select id from profiles where role = 'coach'), (select coalesce(nullif(full_name, ''), 'A client') from profiles where id = new.client_id),
+    'Sent a check-in', '#/coach/checkin/' || new.id, 'checkin-' || new.client_id);
+  return null;
+exception when others then raise warning 'notification not sent: %', sqlerrm; return null;
+end $$;
+create trigger push_checkin after insert on public.checkins for each row execute function public.push_checkin();
+
+-- Runs every hour. At 8 in the morning where the client is: today's workout, and a check-in that is 7, 10 or 14 days old.
+create or replace function public.send_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; w text; wid uuid; due boolean; n int := 0;
+begin
+  for r in
+    select p.id, p.onboarded_at, s.tz, (now() at time zone s.tz)::date as today
+    from profiles p join lateral (select tz from push_subs where person_id = p.id order by created_at desc limit 1) s on true
+    where p.role = 'client' and p.status = 'active' and p.reminders and p.onboarded_at is not null
+      and extract(hour from now() at time zone s.tz) = 8 and p.reminded_on is distinct from (now() at time zone s.tz)::date
+  loop
+    w := null; wid := null;
+    select title, id into w, wid from workouts where client_id = r.id and scheduled_on = r.today and completed_at is null order by created_at limit 1;
+    due := r.today - (coalesce((select max(created_at) from checkins where client_id = r.id), r.onboarded_at) at time zone r.tz)::date in (7, 10, 14);
+    continue when w is null and not due;
+    update profiles set reminded_on = r.today where id = r.id;
+    if w is not null then perform push_to(array[r.id], 'Today: ' || w, case when due then 'Your check-in is due too' else 'Ready when you are' end, '#/me/workout/' || wid, 'reminder');
+    else perform push_to(array[r.id], 'Time for your check-in', 'It takes about 3 minutes', '#/me/checkin', 'reminder'); end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+revoke all on function public.push_to(uuid[], text, text, text, text), public.send_reminders(), public.push_message(), public.push_checkin() from public, anon, authenticated;
+revoke all on function public.save_push(text, text, text, text), public.remove_push(text), public.test_push() from public, anon;
+grant execute on function public.save_push(text, text, text, text), public.remove_push(text), public.test_push() to authenticated;
+select cron.schedule('reminders', '5 * * * *', 'select public.send_reminders()');
+
 -- ───────────── Your values ─────────────
--- Change these two before you run this file.
+-- Change these two before you run this file, and YOUR-PROJECT below.
 insert into public.settings (id, coach_email, join_code)
 values (1, 'ania@example.com', 'ANIA2027');
+insert into public.push_config (id, url) values (1, 'https://YOUR-PROJECT.supabase.co/functions/v1/push')
+  on conflict (id) do nothing;

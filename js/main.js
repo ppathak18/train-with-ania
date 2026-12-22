@@ -4,6 +4,7 @@ import * as client from './client.js';
 import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
 import { pwField, pictureCard, pictureHandlers, passwordPage } from './account.js';
+import { pushCard, pushHandlers, fillPush, turnOff, keepPush } from './push.js';
 import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos } from './privacy.js';
 
 // ── auth & profile screens ──
@@ -130,7 +131,7 @@ export function profileForm(first) {
       </div>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" type="submit">${first ? 'Start training' : 'Save'}</button>
-      ${first ? '' : html`<div><h2 class="sh">Sign-in</h2><div class="card"><a class="row" href="#/password"><div class="grow"><div class="t">Change password</div><div class="s">${p.email}</div></div></a></div></div>`}
+      ${first ? '' : html`<div>${pushCard()}</div><div><h2 class="sh">Sign-in</h2><div class="card"><a class="row" href="#/password"><div class="grow"><div class="t">Change password</div><div class="s">${p.email}</div></div></a></div></div>`}
       ${first ? '' : privacyCard()}
       ${first ? '' : html`<button class="btn danger" type="button" data-act="signout">Sign out</button>`}
     </form></div>`, {
@@ -152,12 +153,15 @@ export function profileForm(first) {
       } catch (e) { f.querySelector('#err').textContent = e.message; }
     },
     ...pictureHandlers,
+    ...pushHandlers,
     async photos(el) { if (await togglePhotos()) el.closest('[data-privacy]').outerHTML = String(privacyCard()); },
     signout,
   });
+  if (!first) fillPush();
 }
 
 export async function signout() {
+  await turnOff();
   await sb.auth.signOut();
   state.profile = null; state.coach = null; forgetPhotos();
   go('#/');
@@ -175,7 +179,7 @@ async function route() {
   const parts = path.split('/').filter(Boolean);
   if (link.recovery && parts[0] !== 'new-password') { await sb.auth.getSession(); return go('#/new-password'); }
   if (parts[0] === 'new-password') return newPassword();
-  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } }
+  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } if (state.profile) keepPush(); }
   const p = state.profile;
   if (parts[0] === 'privacy') return privacyPage();
   if (!p) return parts[0] === 'signup' ? signup() : welcome();
@@ -198,6 +202,8 @@ async function route() {
 }
 
 window.addEventListener('hashchange', route);
+// A tapped notification says which page to open.
+navigator.serviceWorker?.addEventListener('message', (e) => { if (String(e.data?.open).startsWith('#/')) go(e.data.open); });
 // A link to the address you're already on changes nothing in the browser, so open the page ourselves
 // (for example "Go to Today" after the welcome questions).
 document.addEventListener('click', (e) => {
