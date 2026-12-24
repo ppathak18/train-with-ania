@@ -6,7 +6,7 @@ export function weeksText(perWeek, own) {
   const now = avg(perWeek.slice(-5, -1)), before = avg(perWeek.slice(0, 3)); // this week isn't over, so it isn't counted
   if (!now) return perWeek.at(-1) ? (own ? 'A good start this week.' : 'Started this week.') : '';
   const sum = Math.round(now * 4);
-  const often = now < 1 ? `${own ? 'You trained' : 'Trained'} ${sum === 1 ? 'once' : sum === 2 ? 'twice' : sum + ' times'} in the 4 weeks before this one` : `${own ? 'You trained' : 'Trained'} about ${now % 1 ? now.toFixed(1) : now} time${now === 1 ? '' : 's'} a week over the last 4 weeks`;
+  const often = now < 1 ? `${own ? 'You trained' : 'Trained'} ${sum === 1 ? 'once' : sum === 2 ? 'twice' : sum + ' times'} in the 4 weeks before this one` : `${own ? 'You trained' : 'Trained'} about ${now === 1 ? 'once' : `${now % 1 ? now.toFixed(1) : now} times`} a week over the last 4 weeks`;
   return often + (before && now >= before + 0.5 ? ', more than before.' : before && now <= before - 0.5 ? ', less than before.' : '.');
 }
 export function liftedText(s, own) {

@@ -393,3 +393,7 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
   @keyframes growright{from{transform:scaleX(0)}}
   @keyframes pop{from{opacity:0;transform:scale(.5)}}
 }
+/* Long links and names break instead of being cut off; long titles never push the button away. */
+.grow{overflow-wrap:anywhere}
+.hero-photo .big,.hero-total>.big{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.14}
+.hero-total>.big{-webkit-line-clamp:4}

@@ -71,26 +71,27 @@ async function today() {
   const mins = next ? Math.max(15, Math.round(next.workout_items.reduce((a, i) => a + i.sets, 0) * 2.5)) : 0;
   const weekLine = s.weekPlanned ? (s.weekDone >= s.weekPlanned ? 'Week complete. Brilliant.' : `${s.weekPlanned - s.weekDone} to go this week`) : 'Ania will plan your week soon';
 
+  const weekCard = html`<section class="hero hero-week ${s.weekPlanned && s.weekDone >= s.weekPlanned ? 'full' : ''}" aria-label="This week">
+      <div class="lab">This week</div>
+      <div class="score" style="margin-top:14px"><span class="num" role="img" aria-label="${s.weekDone} of ${s.weekPlanned} workouts done">${s.weekDone}<small>/${s.weekPlanned || 0}</small></span>
+        <div class="big grow">${weekLine}</div></div>
+      <div class="week">${days.map((d) => html`<span class="${d.done ? 'done' : d.plan ? 'plan' : ''} ${d.now ? 'now' : ''}"><i>${d.done ? icon.check() : ''}</i><b aria-hidden="true">${d.l}</b><em class="sr">${d.name}${d.done ? ', trained' : d.plan ? ', workout planned' : ', rest'}</em></span>`)}</div>
+      <div class="dim">${s.streak ? `${s.streak}-week streak` : 'Finish one workout to start a streak'}${s.volNow ? ` · ${kg(s.volNow)} lifted` : ''}</div>
+    </section>`;
+  const nextCard = next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:12px;text-decoration:none">
+      <div class="lab">${next.scheduled_on < todayISO() ? 'Catch up · ' + fmtDay(next.scheduled_on) : 'Next workout · ' + fmtDay(next.scheduled_on)}</div>
+      <div><div class="big">${next.title}</div><div class="dim" style="color:#fff;margin-top:6px">${next.workout_items.length} exercise${next.workout_items.length === 1 ? '' : 's'} · about ${mins} min</div></div>
+      ${next.workout_items.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${next.workout_items.slice(0, 5).map((i) => html`<span style="font-size:14px;font-weight:500;color:#fff;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 11px">${i.exercise}</span>`)}</div>` : ''}
+      <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}Start workout</span>
+    </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`);
+  // A workout due today comes first, so Start shows without scrolling.
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
       <div><div class="kicker">${longDate()}</div><h1>${greeting()}${first ? ', ' + first : ''}</h1></div>
       <a href="#/me/profile" aria-label="Your details and sign out" style="margin-bottom:2px">${avatar(p.full_name, p.id, 44)}</a>
     </div>
 
-    <section class="hero hero-week ${s.weekPlanned && s.weekDone >= s.weekPlanned ? 'full' : ''}" aria-label="This week">
-      <div class="lab">This week</div>
-      <div class="score" style="margin-top:14px"><span class="num" role="img" aria-label="${s.weekDone} of ${s.weekPlanned} workouts done">${s.weekDone}<small>/${s.weekPlanned || 0}</small></span>
-        <div class="big grow">${weekLine}</div></div>
-      <div class="week">${days.map((d) => html`<span class="${d.done ? 'done' : d.plan ? 'plan' : ''} ${d.now ? 'now' : ''}"><i>${d.done ? icon.check() : ''}</i><b aria-hidden="true">${d.l}</b><em class="sr">${d.name}${d.done ? ', trained' : d.plan ? ', workout planned' : ', rest'}</em></span>`)}</div>
-      <div class="dim">${s.streak ? `${s.streak}-week streak` : 'Finish one workout to start a streak'}${s.volNow ? ` · ${kg(s.volNow)} lifted` : ''}</div>
-    </section>
-
-    ${next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:12px;text-decoration:none">
-      <div class="lab">${next.scheduled_on < todayISO() ? 'Catch up · ' + fmtDay(next.scheduled_on) : 'Next workout · ' + fmtDay(next.scheduled_on)}</div>
-      <div><div class="big">${next.title}</div><div class="dim" style="color:#fff;margin-top:6px">${next.workout_items.length} exercises · about ${mins} min</div></div>
-      ${next.workout_items.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${next.workout_items.slice(0, 5).map((i) => html`<span style="font-size:14px;font-weight:500;color:#fff;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 11px">${i.exercise}</span>`)}</div>` : ''}
-      <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}Start workout</span>
-    </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`)}
+    ${next && next.scheduled_on <= todayISO() ? [nextCard, weekCard] : [weekCard, nextCard]}
 
     ${nearCard(nearly(done, run))}
 
@@ -143,6 +144,8 @@ async function allWorkouts() {
 }
 
 // ── Workout logger ──
+// A weight Ania planned as one clear number ("45 kg" or "45"). Not "RPE 8", "70%" or a range.
+const plannedKg = (s) => String(s ?? '').trim().match(/^(\d+(?:[.,]\d+)?)\s*(?:kg)?$/i)?.[1].replace(',', '.');
 const firstNum = (s) => { const m = String(s ?? '').match(/[\d.,]+/); return m ? m[0].replace(',', '.') : ''; };
 // Everything the workout page needs, in one piece that can also be kept on the phone.
 async function loadWorkout(id) {
@@ -221,8 +224,8 @@ async function workout(id, at) {
       <div class="sets">
         <span class="t" style="font-weight:500;padding-left:6px">${n}</span>
         <span class="last" aria-label="Last time ${lp ? `${lp.kg ?? 'no'} kg, ${lp.reps ?? 'no'} reps` : 'nothing'}">${lp ? html`${lp.kg ?? '–'}<small>× ${lp.reps ?? '–'}</small>` : '–'}</span>
-        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} kg" inputmode="decimal" id="kg-${it.id}-${n}" value="${l ? l.kg ?? '' : lp?.kg ?? (old ? '' : firstNum(it.load))}">
-        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} reps" inputmode="numeric" id="r-${it.id}-${n}" value="${l ? l.reps ?? '' : lp?.reps ?? firstNum(it.reps)}">
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} kg" inputmode="decimal" id="kg-${it.id}-${n}" value="${l ? l.kg ?? '' : (old ? lp?.kg ?? '' : plannedKg(it.load) ?? lp?.kg ?? (/kg/i.test(it.load) ? firstNum(it.load) : ''))}">
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} reps" inputmode="numeric" id="r-${it.id}-${n}" value="${l ? l.reps ?? '' : (/^\d+$/.test(String(it.reps ?? '').trim()) && !old ? String(it.reps).trim() : lp?.reps ?? firstNum(it.reps))}">
         <button class="tick" data-act="tick" data-item="${it.id}" data-n="${n}" data-rest="${it.rest_s || 90}" aria-pressed="${l ? 'true' : 'false'}" aria-label="Set ${n} of ${it.exercise} done"><i>${icon.check()}</i></button>
       </div>`; })}
     </section>`; })}
@@ -365,25 +368,26 @@ async function workout(id, at) {
     let mins = startTs ? Math.max(1, Math.round((Date.now() - new Date(startTs)) / 60000)) : null;
     if (mins > 240) mins = null;
     const pbs = [];
-    for (const it of items) {
-      const top = logs.filter((l) => l.item_id === it.id && Number(l.kg)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
-      if (top && bestBefore[it.exercise] && beats(top, bestBefore[it.exercise])) pbs.push(`${it.exercise}: ${setText(top)}`);
+    for (const ex of new Set(items.map((i) => i.exercise))) { // the same exercise can be planned twice
+      const ids = items.filter((i) => i.exercise === ex).map((i) => i.id);
+      const top = logs.filter((l) => ids.includes(l.item_id) && Number(l.kg)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
+      if (top && bestBefore[ex] && beats(top, bestBefore[ex])) pbs.push({ ex, text: setText(top) });
     }
-    const mark1 = pbs[0]?.split(': ');
-    const win = (weights) => ({ label: pbs.length ? 'New personal best' : 'Workout complete', title: pbs.length ? mark1[0] : w.title,
-      line: pbs.length ? (weights ? pbs.map((x) => x.split(': ')[1]).slice(0, 1)[0] : 'Stronger than ever before') : `${items.length} exercise${items.length === 1 ? '' : 's'} done`,
-      stats: [[String(logs.length), 'sets'], weights && vol && [kg(vol), 'lifted'], mins && [`${mins}`, mins === 1 ? 'minute' : 'minutes']].filter(Boolean) });
-    const msg = `Finished ${w.title}! ${logs.length} sets${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbs.join(', ')}` : ''}.`;
+    const pbText = pbs.map((x) => `${x.ex}: ${x.text}`), setWord = logs.length === 1 ? 'set' : 'sets';
+    const win = (weights) => ({ label: pbs.length ? 'New personal best' : 'Workout complete', title: pbs.length ? pbs[0].ex : w.title,
+      line: pbs.length ? (weights ? pbs[0].text : 'Stronger than ever before') : `${items.length} exercise${items.length === 1 ? '' : 's'} done`,
+      stats: [[String(logs.length), setWord], weights && vol && [kg(vol), 'lifted'], mins && [`${mins}`, mins === 1 ? 'minute' : 'minutes']].filter(Boolean) });
+    const msg = `Finished ${w.title}! ${logs.length} ${setWord}${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbText.join(', ')}` : ''}.`;
     mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
       ${mark(pbs.length ? 'trophy' : 'check', 112, 'go')}
       <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p>
-        <p class="t" style="margin:12px 0 0">${pbs.length ? `You beat your best on ${mark1[0]}.` : logs.length >= total ? 'Every set done. That’s how progress is made.' : 'You showed up, and that counts.'}</p></div>
+        <p class="t" style="margin:12px 0 0">${pbs.length ? `You beat your best on ${pbs[0].ex}.` : logs.length >= total ? 'Every set done. That’s how progress is made.' : 'You showed up, and that counts.'}</p></div>
       <div class="kpis" style="width:100%">
-        <div class="kpi"><b data-up>${logs.length}</b><span class="xs">Sets</span></div>
+        <div class="kpi"><b data-up>${logs.length}</b><span class="xs">${logs.length === 1 ? 'Set' : 'Sets'}</span></div>
         <div class="kpi"><b data-up>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
         <div class="kpi"><b data-up>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
       </div>
-      ${pbs.length ? html`<div class="card pad" style="width:100%;display:flex;gap:12px;align-items:center;text-align:left">${mark('trophy', 48, 'go')}<div><div class="t" style="font-weight:500">New personal best${pbs.length > 1 ? 's' : ''}</div><div class="s">${pbs.join(' · ')}</div></div></div>` : ''}
+      ${pbs.length ? html`<div class="card pad" style="width:100%;display:flex;gap:12px;align-items:center;text-align:left">${mark('trophy', 48, 'go')}<div><div class="t" style="font-weight:500">New personal best${pbs.length > 1 ? 's' : ''}</div><div class="s">${pbText.join(' · ')}</div></div></div>` : ''}
       <div id="after" style="width:100%;display:flex;flex-direction:column;gap:12px;text-align:left"></div>
       ${sent ? '' : html`<p class="s" style="margin:0">Saved on this phone. ${coachName()} sees it once you have signal and the app is open.</p>`}
       <div style="display:flex;flex-direction:column;gap:10px;width:100%">
