@@ -12,15 +12,18 @@ export async function loadData(clientId) {
   const since = addDays(todayISO(), -120);
   const recent = addDays(todayISO(), -35);
   const own = (b, col = 'client_id') => (clientId ? b.eq(col, clientId) : b);
-  const [people, workouts, items, logs, checkins, msgs] = await Promise.all([
+  const [people, workouts, items, logs, checkins, msgs, foods, plans, meals] = await Promise.all([
     clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')).then(seePeople),
     qAll(() => own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21))).order('id')),
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
+    // Only Ania's advice needs these.
+    ...(clientId ? [] : [q(sb.from('food_details').select('client_id, updated_at')), q(sb.from('nutrition_plans').select('client_id, updated_at')),
+      qAll(() => sb.from('meal_logs').select('client_id, day').gte('day', addDays(todayISO(), -3)).order('id'))]),
   ]);
-  return { people, workouts, items, logs, checkins, msgs };
+  return { people, workouts, items, logs, checkins, msgs, foods, plans, meals };
 }
 
 // Volume (kg × reps) between two dates, inclusive.
@@ -28,8 +31,10 @@ const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_a
   .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
 
 // Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
-const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: )/;
+const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, )/;
 const AUTO_CLIENT = /^Finished .+! \d+ sets/;
+// Sent by the food details page; "Do these next" already asks Ania to look at them.
+const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;
 const JUST_THANKS = /^(ok(ay)?|great|perfect|cool|got it|will do|(ok(ay)?,? )?(many )?(thanks|thank you|thx)( so much| a lot| ania)?)?[\s!.\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]*$/iu;
 
 // The client's message that still needs an answer from Ania, or null. msgs are newest first.
@@ -37,7 +42,7 @@ export function waitingFor(clientId, msgs) {
   let finished = null;
   for (const m of msgs) {
     if (m.sender_id !== clientId) { if (AUTO_COACH.test(m.body)) continue; break; }
-    if (JUST_THANKS.test(m.body.trim())) continue;
+    if (JUST_THANKS.test(m.body.trim()) || FOOD_NOTE.test(m.body)) continue;
     if (!AUTO_CLIENT.test(m.body)) return m;
     finished ||= m;
   }
@@ -134,7 +139,12 @@ export function computeClient(p, data) {
   const pendingCheckins = cis.filter((c) => !c.reviewed_at);
   const unanswered = waitingFor(p.id, msgs);
 
-  return { p, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
+  // Food, for Ania: 'plan' when details came in without a plan, 'check' when they changed after it, 'quiet' when no meal was logged for 3 days.
+  const food = data.foods?.find((f) => f.client_id === p.id), plan = data.plans?.find((f) => f.client_id === p.id);
+  const foodNext = !food ? null : !plan ? 'plan' : new Date(food.updated_at) > new Date(plan.updated_at) ? 'check'
+    : daysAgo(plan.updated_at) >= 4 && !data.meals.some((m) => m.client_id === p.id) ? 'quiet' : null;
+
+  return { p, foodNext, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
     upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
 }
 
@@ -162,6 +172,9 @@ export function coachInsights(stats) {
     if (s.unanswered && daysAgo(s.unanswered.created_at) >= 0) out.push({ rank: 2, tone: 'plan', icon: 'chat', who: p, title: `${n} is waiting for a reply`, detail: `“${s.unanswered.body.slice(0, 60)}${s.unanswered.body.length > 60 ? '…' : ''}”`, action: { label: 'Reply', href: `#/coach/chat/${p.id}` } });
     if (s.idle != null && s.idle >= 5) out.push({ rank: 1, tone: 'risk', icon: 'bell', who: p, title: `${n} has gone quiet`, detail: `Nothing logged for ${s.idle} days`, action: { label: 'Nudge', href: chat(p.id, `Hey ${n}, missing you! How are things going? Even a 20-minute session this week keeps the momentum going. Want me to make it easier?`) } });
     else if (s.score != null && s.score < 50) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is falling behind`, detail: `Score ${s.score} · ${s.parts[0].detail} workouts in 2 weeks`, action: { label: 'Check in', href: chat(p.id, `Hi ${n}, I noticed the last two weeks have been tough to fit in. What’s getting in the way? Let’s adjust the plan together.`) } });
+    if (s.foodNext === 'check') out.push({ rank: 1, tone: 'risk', icon: 'bowl', who: p, title: `${n} changed the food details`, detail: 'Check that the nutrition plan is still safe', action: { label: 'Check', href: `#/coach/client/${p.id}/food` } });
+    if (s.foodNext === 'plan') out.push({ rank: 3, tone: 'plan', icon: 'bowl', who: p, title: `Plan ${n}’s food`, detail: 'The food details are in', action: { label: 'Plan', href: `#/coach/client/${p.id}/food/edit` } });
+    if (s.foodNext === 'quiet') out.push({ rank: 5, tone: 'plan', icon: 'bowl', who: p, title: `${n} hasn’t logged meals lately`, detail: 'Nothing for 3 days', action: { label: 'Ask', href: chat(p.id, `Hi ${n}, how is the food plan going? If something in it doesn’t suit you, tell me and we’ll change it.`) } });
     if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, detail: 'Nothing scheduled for the next 7 days', action: { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
     for (const pb of s.pbs.slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${setText(pb)} (+${pb.gain})`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${setText(pb)}! That’s ${pb.gain} more than before. So proud of you 💪`) } });
     if (s.plateau) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: `Wants to ${s.way === 'down' ? 'lose' : 'gain'} · same for 3 check-ins`, action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });

@@ -54,13 +54,25 @@ const FRESH = 50 * 60000;
 const urlCache = new Map();
 export const forgetPhotos = () => { urlCache.clear(); pics.clear(); };
 const cached = (path) => { const c = urlCache.get(path); return c && Date.now() - c.at < FRESH ? c.u : null; };
-export async function photoUrl(path) {
+export async function photoUrl(path, box = 'checkins') {
   if (!path) return null;
   if (cached(path)) return cached(path);
-  const { data } = await sb.storage.from('checkins').createSignedUrl(path, 3600);
+  const { data } = await sb.storage.from(box).createSignedUrl(path, 3600);
   const u = data?.signedUrl || null;
   if (u) urlCache.set(path, { u, at: Date.now() });
   return u;
+}
+
+// Deletes every file a person has in one photo box.
+export async function emptyFolder(name, id) {
+  const box = sb.storage.from(name);
+  for (let left = 200; left > 0; left--) {
+    const files = await q(box.list(id, { limit: 100 }));
+    if (!files.length) break;
+    const gone = await q(box.remove(files.map((x) => `${id}/${x.name}`)));
+    if (!gone?.length) throw new Error('The photos couldn’t be deleted. Please try again.');
+  }
+  forgetPhotos();
 }
 
 // ── profile pictures ──

@@ -13,6 +13,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 - Workout logger: tick off each set with the weight and reps actually done
 - Weekly check-in: weight, measurements, energy, sleep, hunger, how well they stuck to the plan, front, side and back photos (private)
 - Progress: weight chart, then-and-now photos, measurement changes, personal bests
+- Food: send food details (allergies, health, dislikes), then see daily targets and meals with swaps, tick meals, add photos and read Ania's comments
 - Live chat with Ania, which catches up on anything missed while the phone was locked or offline
 - Open any past check-in to read the feedback or fix a mistake (Ania sees that it changed)
 - Profile picture, change password, Show password
@@ -21,6 +22,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 - Today: check-ins to review, unread chats, today's workouts, clients who haven't logged in 5+ days, new clients
 - Clients: search, active or paused, full profile with progress, workouts, check-ins, private notes, WhatsApp link
 - Workout builder: exercises with sets, reps, load, rest and cues; start from any earlier workout; client is messaged automatically; edit an unfinished workout and logged sets stay
+- Nutrition: suggested calories and macros to adjust, a meal plan with swaps, meal photos with comments. No plan can be saved before the client has listed allergies and health conditions, very low targets ask for confirmation, and Ania is told when those details change
 - Check-in review with photos and change since last week; feedback goes to the client
 - Messages inbox and live chat
 - Settings: invite link (copy or WhatsApp), change join code, profile picture, password, sign out
@@ -41,13 +43,13 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
 
-If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications). Run them before pushing the matching app version.
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications, 009 nutrition). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 
 ## Coming next
 
-Stage 2: diet plans, food log, water, steps and habits. Stage 3: payments and renewals, session booking, challenges.
+Stage 2: water, steps and habits. Stage 3: payments and renewals, session booking, challenges.
 
 ## Tech
 

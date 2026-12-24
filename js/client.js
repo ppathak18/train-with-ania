@@ -4,10 +4,12 @@ import { clientPrograms, programLine, myProgram } from './programs.js';
 import { pushAsk, fillAsk, askHandlers } from './push.js';
 import { howButton, showHow } from './library.js';
 import { chatView } from './chat.js';
+import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
 import { loadData, computeClient, clientInsights, weekStart, beats, setText } from './insights.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
+  { id: 'food', href: '#/me/food', label: 'Food', icon: icon.bowl },
   { id: 'progress', href: '#/me/progress', label: 'Progress', icon: icon.trend },
   { id: 'checkin', href: '#/me/checkin', label: 'Check-in', icon: icon.clip },
   { id: 'chat', href: '#/me/chat', label: 'Ania', icon: icon.chat, badge },
@@ -25,6 +27,7 @@ export async function route(parts) {
   if (parts[0] === 'program') return myProgram(me().id, parts[1]);
   if (parts[0] === 'workouts') return allWorkouts();
   if (parts[0] === 'checkin') return checkin(parts[1]);
+  if (parts[0] === 'food') return parts[1] === 'details' ? foodDetailsPage() : myFood(tabBar(tabs(0), 'food'), parts[1]);
   if (parts[0] === 'progress') return progress();
   if (parts[0] === 'chat') return chatView({ clientId: me().id, title: coachName(), subtitle: 'Your coach', backHref: '#/me' });
   go('#/me');
@@ -35,13 +38,14 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 // ── Today ──
 async function today() {
   const p = me();
-  const [data, upcoming, lastMsg, unread, programs] = await Promise.all([
+  const [data, upcoming, lastMsg, unread, programs, food] = await Promise.all([
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(5)),
     q(sb.from('messages').select('body, created_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(1)),
     unreadCount(),
     clientPrograms(p.id),
+    foodToday(),
   ]);
   const s = computeClient(p, data);
   const ins = clientInsights(s);
@@ -81,6 +85,8 @@ async function today() {
       ${next.workout_items.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${next.workout_items.slice(0, 5).map((i) => html`<span style="font-size:14px;font-weight:500;color:#fff;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 11px">${i.exercise}</span>`)}</div>` : ''}
       <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}Start workout</span>
     </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`)}
+
+    ${food}
 
     ${next?.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<div class="grow"><div class="xs" style="font-weight:500">${coachName()}’s note</div><div class="t" style="font-size:15px;line-height:21px">${next.note}</div></div></div>` : ''}
 

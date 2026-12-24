@@ -7,6 +7,7 @@ import { signout } from './main.js';
 import { pushAsk, fillAsk, askHandlers, pushCard, pushHandlers, fillPush } from './push.js';
 import { pictureCard, pictureHandlers } from './account.js';
 import { libraryRoute, loadLibrary } from './library.js';
+import { foodCard, clientFood, editPlan } from './nutrition.js';
 import { itemsEditor, copyItems } from './items.js';
 import { programsRoute, startPage, programCard, clientPrograms, stopProgram } from './programs.js';
 
@@ -33,6 +34,7 @@ export async function route(parts) {
   if (a === 'clients') return clients();
   if (a === 'client' && c === 'new') return builder(b);
   if (a === 'client' && c === 'program') return startPage(b, d);
+  if (a === 'client' && c === 'food') return d === 'edit' ? editPlan(b) : clientFood(b);
   if (a === 'client') return clientPage(b);
   if (a === 'workout') return c === 'edit' ? builder(null, b) : workoutPage(b);
   if (a === 'checkin') return checkinPage(b);
@@ -165,7 +167,7 @@ async function clientPage(id) {
   const s = computeClient(p, data);
   const b = scoreBand(s.score);
   const ins = coachInsights([s]);
-  const [blocks, programs, saved] = await Promise.all([progressBlocks(p, data), clientPrograms(id), q(sb.from('client_notes').select('notes').eq('client_id', id).limit(1))]);
+  const [blocks, programs, saved, food] = await Promise.all([progressBlocks(p, data), clientPrograms(id), q(sb.from('client_notes').select('notes').eq('client_id', id).limit(1)), foodCard(p)]);
   const ws = [...data.workouts].sort((a, b2) => b2.scheduled_on.localeCompare(a.scheduled_on)).slice(0, 20);
   const cis = data.checkins.slice(0, 10);
   const info = [['Goal', p.goal], ['Height', p.height_cm && p.height_cm + ' cm'], ['Start weight', p.start_weight_kg && p.start_weight_kg + ' kg'], ['Experience', p.experience], ['Trains', p.train_where], ['Food', p.diet_pref], ['Injuries', p.injuries], ['Can train', p.training_days], ['Phone', p.phone], ['Email', p.email], ['Joined', fmtDay(p.created_at)]].filter(([, v]) => v);
@@ -180,6 +182,7 @@ async function clientPage(id) {
       <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18 })} Workout</a>
     </div>
     ${programCard(id, programs)}
+    ${food}
 
     <section class="card pad" style="display:flex;flex-direction:column;gap:14px" aria-label="Score">
       <div style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
