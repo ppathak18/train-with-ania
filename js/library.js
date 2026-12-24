@@ -1,5 +1,5 @@
 // Ania's exercise library: its pages, the picker used when making a workout, and the "how to" sheet clients see.
-import { html, mount, toast, formData, icon, back, emptyState } from './ui.js';
+import { html, openPage, toast, formData, icon, back, emptyState } from './ui.js';
 import { sb, go, q } from './state.js';
 
 const AREAS = ['Legs', 'Glutes', 'Push', 'Pull', 'Core', 'Full body', 'Cardio', 'Mobility'];
@@ -94,6 +94,7 @@ export async function libraryRoute([id]) {
 }
 
 async function listPage() {
+  const { mount } = openPage();
   let lib = await loadLibrary(), text = '', show = 'all';
   const missing = () => Object.entries(COMMON).flatMap(([area, names]) => names.map((name) => ({ name, area }))).filter((c) => !lib.some((x) => same(x.name, c.name)));
   const draw = () => {
@@ -127,6 +128,7 @@ async function listPage() {
 }
 
 async function editPage(id) {
+  const { mount, go } = openPage();
   const x = id ? await q(sb.from('exercises').select('*').eq('id', id).single()) : { name: '', area: '', how: '', video_url: '' };
   mount(html`<div class="page notabs">${back('#/coach/library', 'Exercise library')}
     <h1 class="sm">${id ? x.name : 'New exercise'}</h1>

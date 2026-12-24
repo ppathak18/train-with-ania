@@ -1,6 +1,6 @@
 // Small helpers: safe HTML templates, mounting, icons, tab bars, charts, dates.
 
-import { picOf, fillPics } from './state.js';
+import { picOf, fillPics, go } from './state.js';
 
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const raw = (s) => new Raw(s);
@@ -14,7 +14,6 @@ let cleanup = [];
 export const onLeave = (fn) => cleanup.push(fn);
 
 // Render a view. handlers: { name: (el, event) => … } bound to data-act="name" (click) and data-form="name" (submit).
-// Pass { keep: true } to redraw in place: no scroll jump, no page fade, no focus move.
 let shownHash = null, skTimer = null, lastTab = null;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -24,7 +23,7 @@ function run(btn, fn) {
   const r = fn();
   if (typeof r?.then !== 'function') return;
   btn?.setAttribute('aria-busy', 'true');
-  r.catch((e) => { console.error(e); toast(e.message || 'That didn’t work. Please try again.'); }).finally(() => btn?.removeAttribute('aria-busy'));
+  r.catch((e) => { if (e === MOVED) return; console.error(e); toast(e.message || 'That didn’t work. Please try again.'); }).finally(() => btn?.removeAttribute('aria-busy'));
 }
 
 // Slide the highlight from the previous tab to the current one.
@@ -39,7 +38,19 @@ function markTab(nav) {
   if (i >= 0) lastTab = i;
 }
 
-export function mount(view, handlers = {}, { keep = false } = {}) {
+// A page that is still loading when the person opens another one must not draw over it. The router starts a
+// visit for every page it opens; a page that waits for data takes its own `mount` and `go` first. Once a
+// newer visit has started, that `mount` stops the page with MOVED and that `go` does nothing.
+let visit = 0;
+export const MOVED = new Error('Another page was opened');
+export const startVisit = () => ++visit;
+export function thisVisit() { const mine = visit; return () => { if (mine !== visit) throw MOVED; }; }
+export function openPage() {
+  const mine = visit, check = thisVisit();
+  return { mount: (view, handlers) => { check(); mount(view, handlers); }, go: (hash) => { if (mine === visit) go(hash); } };
+}
+
+export function mount(view, handlers = {}) {
   clearTimeout(skTimer);
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
   cleanup = [];
@@ -59,7 +70,6 @@ export function mount(view, handlers = {}, { keep = false } = {}) {
     if (el && handlers[el.dataset.change]) run(null, () => handlers[el.dataset.change](el, e));
   };
   markTab(root.querySelector('.tabs'));
-  if (keep) { root.querySelector('.page')?.classList.add('still'); return; }
   window.scrollTo(0, 0);
   // Tell the browser tab and screen readers which page this is.
   const h1 = root.querySelector('h1');
@@ -69,6 +79,30 @@ export function mount(view, handlers = {}, { keep = false } = {}) {
     if (shownHash != null && shownHash !== location.hash) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     shownHash = location.hash;
   }
+}
+
+// Redraw the page that is already open, changing only what differs. Buttons and boxes stay the same objects,
+// so a tap, a half-typed word or an open photo menu isn't lost. Give repeated or optional parts a data-key.
+export function refresh(view) {
+  const t = document.createElement('template'); t.innerHTML = String(view);
+  same(app(), t.content);
+}
+const keyOf = (x) => x.dataset?.key;
+function same(old, now) {
+  let at = old.firstChild;
+  for (const want of [...now.childNodes]) {
+    let hit = at;
+    while (hit && (hit.nodeName !== want.nodeName || keyOf(hit) !== keyOf(want))) hit = hit.nextSibling;
+    if (!hit) { old.insertBefore(want, at); continue; }
+    while (at !== hit) { const gone = at; at = at.nextSibling; gone.remove(); }
+    at = hit.nextSibling;
+    if (hit.nodeType !== 1) { if (hit.data !== want.data) hit.data = want.data; continue; }
+    if (hit.inert || hit.disabled) continue; // still saving: it is redrawn when that ends
+    for (const a of [...hit.attributes]) if (!want.hasAttribute(a.name)) hit.removeAttribute(a.name);
+    for (const a of want.attributes) if (hit.getAttribute(a.name) !== a.value) hit.setAttribute(a.name, a.value);
+    same(hit, want);
+  }
+  while (at) { const gone = at; at = at.nextSibling; gone.remove(); }
 }
 
 // The tapped tab lights up at once. Placeholders appear only if the page takes a moment,
@@ -95,7 +129,7 @@ export function loading() {
   skTimer = setTimeout(paint, 200);
 }
 
-export function toast(msg) {
+export function toast(msg) { if (msg === MOVED.message) return;
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg;
   const close = () => { t.classList.remove('open'); setTimeout(() => t.remove(), 220); };

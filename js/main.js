@@ -1,4 +1,4 @@
-import { html, mount, loading, toast, formData, num, waNumber, back } from './ui.js';
+import { html, mount, loading, toast, formData, num, waNumber, back, startVisit, thisVisit } from './ui.js';
 import { sb, state, link, configured, go, q, loadProfile, forgetPhotos } from './state.js';
 import * as client from './client.js';
 import * as coach from './coach.js';
@@ -174,12 +174,13 @@ function notConfigured() {
 
 // ── router ──
 async function route() {
+  startVisit(); const check = thisVisit();
   if (!configured) return notConfigured();
   const [path] = location.hash.replace(/^#/, '').split('?');
   const parts = path.split('/').filter(Boolean);
   if (link.recovery && parts[0] !== 'new-password') { await sb.auth.getSession(); return go('#/new-password'); }
   if (parts[0] === 'new-password') return newPassword();
-  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } if (state.profile) keepPush(); }
+  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } if (state.profile) keepPush(); try { check(); } catch { return; } }
   const p = state.profile;
   if (parts[0] === 'privacy') return privacyPage();
   if (!p) return parts[0] === 'signup' ? signup() : welcome();
@@ -196,6 +197,7 @@ async function route() {
     if (parts[1] === 'profile') return profileForm(false);
     return await client.route(parts.slice(1));
   } catch (e) {
+    try { check(); } catch { return; } // they already opened another page
     console.error(e);
     mount(html`<div class="page notabs" style="padding-top:100px"><h1 class="sm">Something went wrong</h1><p class="err">${e.message}</p><a class="btn ghost" href="#/">Start again</a></div>`);
   }

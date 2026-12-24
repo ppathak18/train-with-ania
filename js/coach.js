@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark } from './ui.js';
+import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit } from './ui.js';
 import { loadData, computeClient, coachInsights, scoreBand, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl, seePeople } from './state.js';
 import { chatView } from './chat.js';
@@ -28,7 +28,8 @@ async function refreshBadge() {
 
 export async function route(parts) {
   loading();
-  await refreshBadge();
+  const check = thisVisit();
+  await refreshBadge(); check();
   const [a, b, c, d] = parts;
   if (!a) return today();
   if (a === 'clients') return clients();
@@ -40,7 +41,7 @@ export async function route(parts) {
   if (a === 'checkin') return checkinPage(b);
   if (a === 'messages') return inbox();
   if (a === 'chat') {
-    const p = await q(sb.from('profiles').select('*').eq('id', b).single());
+    const p = await q(sb.from('profiles').select('*').eq('id', b).single()); check();
     seePeople([p]);
     return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages' });
   }
@@ -62,6 +63,7 @@ async function lastActivity() {
 
 // ── Today ──
 async function today() {
+  const { mount } = openPage();
   const t = todayISO();
   const data = await loadData();
   const stats = data.people.map((p) => computeClient(p, data));
@@ -131,6 +133,7 @@ const scoreRing = (s, size = 44) => {
 
 // ── Clients ──
 async function clients() {
+  const { mount } = openPage();
   const data = await loadData();
   const stats = data.people.map((p) => computeClient(p, data));
   let filter = 'active', text = '', sort = 'attention';
@@ -161,6 +164,7 @@ async function clients() {
 
 // ── One client ──
 async function clientPage(id) {
+  const { mount, go } = openPage();
   const all = await loadData();
   const p = all.people.find((x) => x.id === id) || await q(sb.from('profiles').select('*').eq('id', id).single());
   const data = { ...all, workouts: all.workouts.filter((w) => w.client_id === id), logs: all.logs.filter((l) => l.client_id === id), checkins: all.checkins.filter((c) => c.client_id === id), msgs: all.msgs.filter((m) => m.client_id === id) };
@@ -216,6 +220,7 @@ async function clientPage(id) {
 // ── Workout builder ──
 // With a workout id it changes that workout. Exercises keep their ids, so sets already logged stay with them.
 async function builder(clientId, editId) {
+  const { mount, go } = openPage();
   const old = editId ? await q(sb.from('workouts').select('*, workout_items(*)').eq('id', editId).single()) : null;
   if (old?.completed_at) return go('#/coach/workout/' + editId);
   if (old) clientId = old.client_id;
@@ -280,6 +285,7 @@ async function builder(clientId, editId) {
 
 // ── One workout (what the client logged) ──
 async function workoutPage(id) {
+  const { mount, go } = openPage();
   const w = await q(sb.from('workouts').select('*, workout_items(*), profiles(full_name)').eq('id', id).single());
   const logs = await q(sb.from('set_logs').select('*').eq('workout_id', id).order('set_no'));
   mount(html`<div class="page notabs">
@@ -298,6 +304,7 @@ async function workoutPage(id) {
 
 // ── Check-in review ──
 async function checkinPage(id) {
+  const { mount, go } = openPage();
   const c = await q(sb.from('checkins').select('*, profiles(full_name)').eq('id', id).single());
   const prev = (await q(sb.from('checkins').select('weight_kg, waist_cm').eq('client_id', c.client_id).lt('created_at', c.created_at).order('created_at', { ascending: false }).limit(1)))[0];
   const urls = await Promise.all(['photo_front', 'photo_side', 'photo_back'].map((k) => photoUrl(c[k])));
@@ -326,6 +333,7 @@ async function checkinPage(id) {
 
 // ── Messages inbox ──
 async function inbox() {
+  const { mount } = openPage();
   const [people, msgs] = await Promise.all([clientList(), q(sb.from('messages').select('client_id, sender_id, body, created_at, read_at').order('created_at', { ascending: false }).limit(1000))]);
   const latest = {}, unread = {};
   for (const m of msgs) {
@@ -342,6 +350,7 @@ async function inbox() {
 
 // ── Settings ──
 async function settings() {
+  const { mount } = openPage();
   const s = (await q(sb.from('settings').select('*').limit(1)))[0];
   const link = () => `${location.origin}${location.pathname}#/signup?code=${encodeURIComponent(s.join_code)}`;
   mount(html`<div class="page"><h1 style="padding:0 4px">Settings</h1>

@@ -1,5 +1,5 @@
 // Weekly programs: Ania's plans, giving one to a client, and the client's own view of it.
-import { html, mount, toast, formData, icon, back, avatar, fmtDay, todayISO, addDays, emptyState } from './ui.js';
+import { html, openPage, toast, formData, icon, back, avatar, fmtDay, todayISO, addDays, emptyState } from './ui.js';
 import { sb, go, q, seePeople } from './state.js';
 import { loadLibrary } from './library.js';
 import { itemsEditor, copyItems } from './items.js';
@@ -30,6 +30,7 @@ export async function programsRoute([id, sub, day]) {
 }
 
 async function listPage() {
+  const { mount } = openPage();
   const ps = await q(sb.from('programs').select('*, program_days(week, day), client_programs(starts_on, ends_on)').order('name'));
   const t = todayISO();
   mount(html`<div class="page notabs">${back('#/coach/settings', 'Settings')}
@@ -42,6 +43,7 @@ async function listPage() {
 }
 
 async function detailsPage(id) {
+  const { mount, go } = openPage();
   const p = id ? await q(sb.from('programs').select('*, program_days(week)').eq('id', id).single()) : { name: '', weeks: 4, note: '', program_days: [] };
   mount(html`<div class="page notabs">${id ? back('#/coach/programs/' + id, p.name) : back('#/coach/programs', 'Programs')}
     <h1 class="sm">${id ? 'Program details' : 'New program'}</h1>
@@ -71,6 +73,7 @@ const loadProgram = async (id) => { const p = await q(sb.from('programs').select
 const plain = ({ program_id, week, day, title, note, items }) => ({ program_id, week, day, title, note, items });
 
 async function programPage(id, week) {
+  const { mount, go } = openPage();
   const p = await loadProgram(id);
   week = Math.min(p.weeks, Math.max(1, week));
   const inWeek = (w) => p.program_days.filter((d) => d.week === w);
@@ -124,6 +127,7 @@ async function programPage(id, week) {
 }
 
 async function dayPage(id, week, day) {
+  const { mount, go } = openPage();
   const [p, lib, recent] = await Promise.all([loadProgram(id), loadLibrary(),
     q(sb.from('workouts').select('id, title, scheduled_on, profiles(full_name)').is('client_program_id', null).order('created_at', { ascending: false }).limit(20))]);
   if (!(week >= 1 && week <= p.weeks && day >= 1 && day <= 7)) return go('#/coach/programs/' + id);
@@ -170,6 +174,7 @@ async function dayPage(id, week, day) {
 }
 
 async function givePage(id) {
+  const { mount } = openPage();
   const [p, people] = await Promise.all([q(sb.from('programs').select('name').eq('id', id).single()),
     q(sb.from('profiles').select('id, full_name, email, goal, avatar_path').eq('role', 'client').eq('status', 'active').order('full_name')).then(seePeople)]);
   mount(html`<div class="page notabs">${back('#/coach/programs/' + id, p.name)}<h1 class="sm">Who is it for?</h1>
@@ -179,6 +184,7 @@ async function givePage(id) {
 
 // ── Give a program to one client ──
 export async function startPage(clientId, programId) {
+  const { mount, go } = openPage();
   const [c, all, now] = await Promise.all([q(sb.from('profiles').select('id, full_name, training_days').eq('id', clientId).single()),
     q(sb.from('programs').select('*, program_days(week, day)').order('name')), clientPrograms(clientId)]);
   const ps = all.filter((p) => p.program_days.length), home = '#/coach/client/' + clientId, name1 = (c.full_name || 'Client').split(' ')[0];
@@ -249,6 +255,7 @@ export async function stopProgram(cp, who) {
 
 // ── The client's own program ──
 export async function myProgram(clientId, id) {
+  const { mount } = openPage();
   const [cp, ws] = await Promise.all([q(sb.from('client_programs').select('*').eq('id', id).eq('client_id', clientId).single()),
     q(sb.from('workouts').select('id, title, scheduled_on, completed_at').eq('client_program_id', id).order('scheduled_on'))]);
   const t = todayISO(), nowWeek = cp.starts_on > t ? 0 : weekOf(cp, t), done = ws.filter((w) => w.completed_at).length;

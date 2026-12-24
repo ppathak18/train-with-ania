@@ -9,7 +9,12 @@ export const link = {
 };
 
 export const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+// Without signal, phones only say "Load failed" or "Failed to fetch". Say it so people know what to do.
+const plainFetch = async (...a) => {
+  try { return await fetch(...a); }
+  catch (e) { throw e.name === 'TypeError' ? new TypeError('No connection. Check your signal and try again.') : e; }
+};
+export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: plainFetch } }) : null;
 
 // The signed-in person's profile row (or null).
 export const state = { profile: null, coach: null };
@@ -19,7 +24,7 @@ export const go = (hash) => { if (location.hash === hash) window.dispatchEvent(n
 // Throw on Supabase errors so callers can show them.
 export async function q(promise) {
   const { data, error } = await promise;
-  if (error) throw error;
+  if (error) { if (error.message) error.message = error.message.replace(/^TypeError: /, ''); throw error; }
   return data;
 }
 

@@ -1,4 +1,4 @@
-import { html, raw, mount, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark } from './ui.js';
+import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark } from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { clientPrograms, programLine, myProgram } from './programs.js';
 import { pushAsk, fillAsk, askHandlers } from './push.js';
@@ -37,6 +37,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 
 // ── Today ──
 async function today() {
+  const { mount } = openPage();
   const p = me();
   const [data, upcoming, lastMsg, unread, programs, food] = await Promise.all([
     loadData(p.id),
@@ -105,6 +106,7 @@ async function today() {
 }
 
 async function allWorkouts() {
+  const { mount } = openPage();
   const get = (b) => q(b(sb.from('workouts').select('id, title, scheduled_on, completed_at').eq('client_id', me().id)).limit(60)), t = todayISO();
   const [soon, past] = await Promise.all([get((b) => b.gt('scheduled_on', t).order('scheduled_on')), get((b) => b.lte('scheduled_on', t).order('scheduled_on', { ascending: false }))]);
   const list = (title, ws) => (ws.length ? html`<div><h2 class="sh">${title}</h2><div class="card">${ws.map((w) => html`<a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < t ? html`<span class="pill bad">Missed</span>` : ''}${chev()}</a>`)}</div></div>` : '');
@@ -116,6 +118,7 @@ async function allWorkouts() {
 // ── Workout logger ──
 const firstNum = (s) => { const m = String(s ?? '').match(/[\d.,]+/); return m ? m[0].replace(',', '.') : ''; };
 async function workout(id) {
+  const { mount, go } = openPage();
   const w = await q(sb.from('workouts').select('*, workout_items(*, exercises(name, how, video_url))').eq('id', id).single());
   const items = w.workout_items.sort((a, b) => a.position - b.position);
   const names = [...new Set(items.map((i) => i.exercise))];
@@ -270,6 +273,7 @@ const scale = (name, label, lo, hi, now = 3) => html`<div class="field"><span>${
 
 // With an id it opens one already sent, to read Ania's reply or fix a mistake.
 async function checkin(id) {
+  const { mount, go } = openPage();
   const files = {}, gone = new Set();
   const old = id ? await q(sb.from('checkins').select('*').eq('id', id).single()) : null;
   const shown = old ? Object.fromEntries(await Promise.all(['front', 'side', 'back'].map(async (k) => [k, await photoUrl(old['photo_' + k])]))) : {};
@@ -409,6 +413,7 @@ export async function progressBlocks(p, data) {
 }
 
 async function progress() {
+  const { mount } = openPage();
   const data = await loadData(me().id);
   const blocks = await progressBlocks(me(), data);
   const cis = data.checkins.slice(0, 12);

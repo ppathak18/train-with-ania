@@ -57,7 +57,7 @@ a.row:active,button.row:active,a.kpi:active{background-color:rgba(255,255,255,.0
 
 /* ── Pages: a quick fade, never a slide, because it happens all day ── */
 .page{animation:pagein .16s ease-out}
-.page.still,.page.stage{animation:none}
+.page.stage{animation:none}
 @keyframes pagein{from{opacity:0}}
 
 /* ── Ticking a set: fill first, then the check draws itself ── */

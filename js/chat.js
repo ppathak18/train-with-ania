@@ -1,8 +1,9 @@
-import { html, mount, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
+import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
 import { sb, state, q } from './state.js';
 
 // One chat thread per client. Used by both the client and Ania.
 export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '' }) {
+  const { mount } = openPage();
   const meId = state.profile.id;
   const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
   const msgs = await q(sb.from('messages').select('*').eq('client_id', clientId).order('created_at', { ascending: false }).limit(300));
@@ -14,7 +15,7 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     return html`${gap ? html`<div class="when">${day} · ${fmtTime(m.created_at)}</div>` : ''}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
   };
 
-  mount(html`<div style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(0,5,4,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)">
+  mount(html`<div id="chat-top" style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(0,5,4,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)">
       <a href="${backHref}" aria-label="Back" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-12px;color:var(--ink)">${icon.back()}</a>
       ${avatar(title, clientId, 40)}
       <div class="grow"><h1 style="font-size:20px;line-height:24px">${title}</h1>${subtitle ? html`<div class="xs">${subtitle}</div>` : ''}</div>
@@ -65,6 +66,25 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
   if (prefill) { box.style.height = Math.min(box.scrollHeight, 120) + 'px'; box.focus(); }
   box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 120) + 'px'; });
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); box.form.requestSubmit(); } });
+
+  // iPhone Safari slides the whole page up when the keyboard opens, which hides the name and leaves the
+  // message box in mid-screen. Hold both to the part of the screen you can see.
+  const vv = window.visualViewport, top = document.getElementById('chat-top'), bar = box.form;
+  const moved = new Map();
+  const hold = (el, edge, want) => {
+    const was = moved.get(el) || 0, by = Math.round(want - (el.getBoundingClientRect()[edge] - was));
+    const next = Math.abs(by) > 24 ? by : 0;
+    if (next !== was) { moved.set(el, next); el.style.translate = next ? `0 ${next}px` : ''; }
+  };
+  const fit = () => {
+    const on = document.activeElement === box && vv.scale < 1.01;
+    if (on) { hold(top, 'top', vv.offsetTop); hold(bar, 'bottom', vv.offsetTop + vv.height - 10); }
+    else for (const el of [top, bar]) { moved.delete(el); el.style.translate = ''; }
+  };
+  if (vv) {
+    for (const e of ['resize', 'scroll']) { vv.addEventListener(e, fit); onLeave(() => vv.removeEventListener(e, fit)); }
+    box.addEventListener('focus', fit); box.addEventListener('blur', fit);
+  }
 
   // The live connection drops when a phone locks or loses signal, so also fetch anything it missed:
   // when it connects again, when the app is back on screen or online, and every 30 seconds while the chat is open.
