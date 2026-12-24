@@ -5,7 +5,7 @@ import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
 import { pwField, pictureCard, pictureHandlers, passwordPage } from './account.js';
 import { pushCard, pushHandlers, fillPush, turnOff, keepPush } from './push.js';
-import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos } from './privacy.js';
+import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos, toggleAi } from './privacy.js';
 
 // ── auth & profile screens ──
 
@@ -154,6 +154,7 @@ export function profileForm(first) {
     },
     ...pictureHandlers,
     ...pushHandlers,
+    async ai(el) { if (await toggleAi()) el.closest('[data-privacy]').outerHTML = String(privacyCard()); },
     async photos(el) { if (await togglePhotos()) el.closest('[data-privacy]').outerHTML = String(privacyCard()); },
     signout,
   });

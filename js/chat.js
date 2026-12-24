@@ -1,8 +1,9 @@
 import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
 import { sb, state, q } from './state.js';
+import { draftInto } from './ai.js';
 
 // One chat thread per client. Used by both the client and Ania.
-export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '' }) {
+export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '', ai = false }) {
   const { mount } = openPage();
   const meId = state.profile.id;
   const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
@@ -24,12 +25,19 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<div id="empty" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 0">${mark('chat', 72)}<p class="s">No messages yet. Say hello!</p></div>`}
     </div>
     <form data-form="send" class="composer glass">
+      ${ai ? html`<button class="send aidraft" type="button" data-act="draft" aria-label="Draft a reply with AI">${icon.sparkle({ size: 20 })}</button>` : ''}
       <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title}" id="box">${prefill}</textarea>
       <button class="send" type="submit" aria-label="Send">${icon.up()}</button>
     </form>`, {
+    // Whatever is typed already becomes the rough notes for the draft.
+    async draft(btn) {
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      btn.setAttribute('aria-busy', 'true');
+      try { await draftInto(document.getElementById('box'), 'reply', { client: clientId }); } finally { btn.removeAttribute('aria-busy'); }
+    },
     async send(f) {
       const box = f.body, body = box.value.trim();
-      if (!body) return;
+      if (!body || box.readOnly) return;
       box.value = ''; box.style.height = '';
       try {
         const m = await q(sb.from('messages').insert({ client_id: clientId, sender_id: meId, body }).select().single());

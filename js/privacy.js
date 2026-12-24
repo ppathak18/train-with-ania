@@ -31,12 +31,17 @@ const sections = () => [
     <li><b>Supabase</b> stores the data and photos in the EU (Ireland) and sends sign-in emails.</li>
     <li><b>GitHub</b> and <b>esm.sh</b> deliver the app’s files to your phone. They see technical details such as your internet address, not your coaching data.</li>
     <li><b>Apple, Google, Mozilla or Microsoft</b> deliver notifications, only if you turn them on. The text is scrambled on the way, so they can’t read it.</li>
+    <li><b>Anthropic</b> (USA) runs Claude, the AI that helps Ania prepare plans and replies. Only if you allow AI help, as described below.</li>
     <li><b>YouTube</b> or <b>Vimeo</b> play Ania’s exercise videos. They are contacted only when you tap to watch one, and then see technical details such as your internet address. Their own privacy terms apply.</li></ul>
     <p>Some of these companies are based outside the EU or use suppliers there. If you and Ania also chat on WhatsApp, WhatsApp’s own privacy terms apply.</p>`],
+  ['AI help', html`<p>AI help is optional and off until you allow it. If you do, Claude, an AI made by Anthropic, can read your answers to the welcome questions (such as your goal, height, weight and injuries), workouts, check-ins and recent messages when Ania asks it for a summary or a draft. Ania reads and changes every draft herself, and the AI makes no decisions about you.</p>
+    <p>If you ask it to estimate the calories in a food, it reads what you wrote and the photo of that food. You see that number straight away, and it is only a rough guess.</p>
+    <p>Progress photos, Ania’s private notes, your food details, your email and your phone number are never sent. Your name isn’t added either, but it can appear in messages you wrote. Anthropic can keep what it receives for about 30 days, and longer if the law or its safety rules require it. The app counts AI requests for two days to limit them. You can switch AI help off at any time under Your details.</p>`],
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, food, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>
     <li><b>See or correct it:</b> most of it is in the app under Your details. Ask Ania for a copy of everything.</li>
     <li><b>Photos:</b> say yes or no at any time. Saying no deletes the photos you sent. You can remove your profile picture under Your details.</li>
+    <li><b>AI help:</b> say yes or no at any time under Your details. Your coaching works without it.</li>
     <li><b>Food:</b> optional. Delete your food details at any time under Food, and your nutrition plan, logged meals and meal photos go too.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>
     <li><b>Complain:</b> you can go to the data protection authority where you live.</li></ul>`],
@@ -54,6 +59,8 @@ export function privacyPage() {
 
 const check = (name, title, text) => html`<label class="consent"><input type="checkbox" name="${name}"><span><b>${title}</b><span class="s">${text}</span></span></label>`;
 
+const AI_TEXT = 'I agree that Claude, an AI from Anthropic in the USA, can read my health details, training, check-ins and messages to help Ania prepare plans and replies, which she checks first. It can also estimate calories when I ask. I can change this later.';
+
 // Asked once, before the welcome questions (and again if the notice changes).
 export function consentPage(signout) {
   mount(html`<div class="page notabs" style="padding-top:calc(env(safe-area-inset-top) + 32px)">
@@ -63,6 +70,7 @@ export function consentPage(signout) {
       <div class="card pad" style="display:flex;flex-direction:column;gap:6px">
         ${check('health', 'Health details (needed)', 'I agree that Ania can use my weight, measurements, injuries and how I feel to coach me.')}
         ${check('photos', 'Progress photos (optional)', 'I agree that Ania can see the progress photos I choose to send. I can change this later.')}
+        ${check('ai', 'AI help (optional)', AI_TEXT)}
       </div>
       <p class="s" style="margin:0;padding:0 4px">You can change your mind at any time. <a href="#/privacy" style="color:var(--accent-text)">Read the privacy notice</a></p>
       <p class="err" id="err" role="alert"></p>
@@ -74,7 +82,7 @@ export function consentPage(signout) {
       if (!f.health.checked) { f.querySelector('#err').textContent = 'Ania can’t coach you without your health details. Tick the first box to continue, or sign out.'; return; }
       // Someone who said yes to photos before and now leaves it empty is saying no: their photos go too.
       if (!f.photos.checked && me().consent_photos_at) await removePhotos();
-      state.profile = await q(sb.from('profiles').update({ consent_health_at: now(), consent_photos_at: f.photos.checked ? now() : null, consent_version: NOTICE_VERSION }).eq('id', me().id).select().single());
+      state.profile = await q(sb.from('profiles').update({ consent_health_at: now(), consent_photos_at: f.photos.checked ? now() : null, consent_ai_at: f.ai.checked ? now() : null, consent_version: NOTICE_VERSION }).eq('id', me().id).select().single());
       go('#/me');
     },
     signout,
@@ -92,6 +100,8 @@ export async function removePhotos() {
 export const privacyCard = () => html`<div data-privacy><h2 class="sh">Privacy</h2><div class="card">
   <div class="row"><div class="grow"><div class="t">Progress photos</div><div class="s">${me().consent_photos_at ? 'You agreed to share them with Ania' : 'You’re not sharing photos'}</div></div>
     <button class="chip" type="button" data-act="photos">${me().consent_photos_at ? 'Stop' : 'Allow'}</button></div>
+  <div class="row"><div class="grow"><div class="t">AI help</div><div class="s">${me().consent_ai_at ? 'You allowed Claude, an AI, to help Ania' : 'Off. Ania does everything without AI'}</div></div>
+    <button class="chip" type="button" data-act="ai" aria-label="${me().consent_ai_at ? 'Stop' : 'Allow'} AI help">${me().consent_ai_at ? 'Stop' : 'Allow'}</button></div>
   <a class="row" href="#/privacy"><div class="grow t">Privacy notice</div></a>
   <a class="row" href="#/delete"><div class="grow t" style="color:var(--danger)">Delete my account</div></a></div></div>`;
 
@@ -101,6 +111,14 @@ export async function togglePhotos() {
   if (on) await removePhotos(); // first, so a failure leaves the button on Stop and they can try again
   state.profile = await q(sb.from('profiles').update({ consent_photos_at: on ? null : now() }).eq('id', me().id).select().single());
   toast(on ? 'Photos deleted' : 'You can add photos to your check-ins now');
+  return true;
+}
+
+export async function toggleAi() {
+  const on = Boolean(me().consent_ai_at);
+  if (!on && !confirm(`Allow AI help?\n\n${AI_TEXT}`)) return false;
+  state.profile = await q(sb.from('profiles').update({ consent_ai_at: on ? null : now() }).eq('id', me().id).select().single());
+  toast(on ? 'AI help is off' : 'AI help is on');
   return true;
 }
 

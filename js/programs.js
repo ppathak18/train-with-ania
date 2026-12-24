@@ -2,6 +2,7 @@
 import { html, openPage, toast, formData, icon, back, avatar, fmtDay, todayISO, addDays, emptyState } from './ui.js';
 import { sb, go, q, seePeople } from './state.js';
 import { loadLibrary } from './library.js';
+import { workoutDraft, workoutDraftHandler } from './ai.js';
 import { itemsEditor, copyItems } from './items.js';
 import { weekStart } from './insights.js';
 
@@ -140,6 +141,7 @@ async function dayPage(id, week, day) {
       ${others.length || recent.length ? html`<label class="field"><span>Start from another workout (optional)</span><select class="in" data-change="copy"><option value="">Choose</option>
         ${others.length ? html`<optgroup label="This program">${others.map((d) => html`<option value="d${d.id}">Week ${d.week} ${DAYS[d.day - 1].slice(0, 3)} · ${d.title}</option>`)}</optgroup>` : ''}
         ${recent.length ? html`<optgroup label="Client workouts">${recent.map((w) => html`<option value="w${w.id}">${w.title} · ${w.profiles?.full_name || ''} · ${fmtDay(w.scheduled_on)}</option>`)}</optgroup>` : ''}</select></label>` : ''}
+      ${workoutDraft()}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
         <label class="field"><span>Name</span><input class="in" name="title" id="title" value="${old?.title || ''}" maxlength="120" placeholder="e.g. Lower body A" required></label>
         <label class="field"><span>Note to client (optional)</span><textarea class="in" name="note" id="note" maxlength="2000" placeholder="Focus for this day, how it should feel">${old?.note || ''}</textarea></label>
@@ -151,6 +153,7 @@ async function dayPage(id, week, day) {
       ${old ? html`<button class="btn danger" type="button" data-act="rest">Make it a rest day</button>` : ''}
     </form></div>`, {
     ...ed.handlers,
+    ...workoutDraftHandler(ed, null),
     async copy(el) {
       if (!el.value) return;
       const src = el.value[0] === 'd' ? others.find((d) => d.id === el.value.slice(1)) : await q(sb.from('workouts').select('title, note, workout_items(*)').eq('id', el.value.slice(1)).single());

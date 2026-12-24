@@ -1,6 +1,7 @@
 // Nutrition. Ania: targets, meals and comments. Clients: their food details, today's meals and photos.
 import { html, raw, openPage, refresh, toast, formData, num, icon, back, avatar, fmtDay, todayISO, addDays, dayOf, shrinkImage, emptyState, mark } from './ui.js';
 import { sb, state, go, q, photoUrl, emptyFolder } from './state.js';
+import { aiOn, askAi, spark } from './ai.js';
 import { weightGoal } from './insights.js';
 import { ACTIVITY, AIM, suggest, cautions, lowest, macroKcal, eaten, isNone } from './food.js';
 
@@ -49,10 +50,11 @@ export async function myFood(bar, day) {
   const planned = () => { const logs = logsOf(day); return (plan?.meals || []).map((m) => ({ m, log: logs.find((l) => l.meal_id === m.id) })); };
   // Extra meals, and meals ticked before the plan changed.
   const others = () => logsOf(day).filter((l) => !(plan?.meals || []).some((m) => m.id === l.meal_id));
-  const nums = (x) => [x.kcal != null && n(x.kcal) + ' kcal', x.protein_g != null && x.protein_g + ' g protein'].filter(Boolean).join(' · ');
+  const canGuess = aiOn(me()) && plan?.kcal != null;
+  const nums = (x) => (x.estimated ? 'About ' : '') + [x.kcal != null && n(x.kcal) + ' kcal', x.protein_g != null && x.protein_g + ' g protein'].filter(Boolean).join(' · ') + (x.estimated ? ' · AI estimate' : '');
   const photo = (l) => (l?.photo_path ? html`<div class="mealpic" data-key="photo">${urls[l.photo_path] ? html`<img src="${urls[l.photo_path]}" alt="Your photo of ${l.name}">` : html`<span class="xs">Photo can’t load</span>`}</div>` : '');
   const said = (l) => (l?.coach_comment ? html`<div class="said" data-key="said">${avatar(coachName(), state.coach?.id, 28)}<p class="grow">${l.coach_comment}</p></div>` : '');
-  const photoBtns = (l, attr, name) => html`<div class="picbtns" data-key="buttons"><label class="chip">${l?.photo_path ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-change="photo" ${attr} aria-label="${l?.photo_path ? 'Change' : 'Add'} photo of ${name}"></label>${l?.photo_path ? html`<button class="chip" data-act="nophoto" data-id="${l.id}" aria-label="Remove photo of ${name}">Remove photo</button>` : ''}</div>`;
+  const photoBtns = (l, attr, name) => html`<div class="picbtns" data-key="buttons"><label class="chip">${l?.photo_path ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-change="photo" ${attr} aria-label="${l?.photo_path ? 'Change' : 'Add'} photo of ${name}"></label>${l?.photo_path ? html`<button class="chip" data-act="nophoto" data-id="${l.id}" aria-label="Remove photo of ${name}">Remove photo</button>` : ''}${canGuess && l && !l.meal_id && (l.kcal == null || l.estimated) ? html`<button class="chip" data-act="guess" data-id="${l.id}" aria-label="Estimate calories in ${name}">${spark(l.estimated ? 'Estimate again' : 'Estimate calories')}</button>` : ''}</div>`;
 
   // The total is there before the first tick too, so ticking doesn't move the meals under their finger.
   const view = () => {
@@ -129,6 +131,13 @@ export async function myFood(bar, day) {
       await q(sb.storage.from('meals').remove([l.photo_path]));
       put(await q(sb.from('meal_logs').update({ photo_path: null }).eq('id', l.id).select().single()));
       redraw();
+    },
+    // Reads the name, and the photo if there is one. Only extra foods: planned meals have Ania's numbers.
+    async guess(el) {
+      const { id } = el.dataset, was = el.innerHTML; el.disabled = true; el.textContent = 'Estimating…';
+      try { put(await q(sb.from('meal_logs').update({ ...await askAi('meal', { meal: id }), estimated: true }).eq('id', id).select().single())); }
+      catch (e) { toast(e.message); }
+      el.disabled = false; el.innerHTML = was; redraw(`[data-act=guess][data-id="${id}"]`);
     },
     async extra(f) {
       const name = formData(f).name.trim(); if (!name) return;
@@ -239,7 +248,7 @@ export async function clientFood(id) {
     <a class="btn primary" href="#/coach/client/${id}/food/edit">${plan ? 'Change plan' : 'Make a plan'}</a>
     <div><h2 class="sh">Last 7 days</h2>${days.length ? '' : html`<div class="card pad s">${first} hasn’t logged any meals yet.</div>`}</div>
     ${days.map((day) => { const ls = logs.filter((l) => l.day === day).sort((a, b) => place(a) - place(b)), sum = eaten(ls); return html`<div><h3 class="dayhead"><span>${fmtDay(day)}</span><span class="xs">${plan?.meals.length ? `${ls.filter((l) => place(l) < 99).length} of ${plan.meals.length} meals` : `${ls.length} logged`}${sum.known ? ` · ${n(sum.kcal)} kcal` : ''}</span></h3>
-      <div class="card">${ls.map((l) => html`<div class="meal"><div class="mealtop"><div class="grow t" style="overflow-wrap:anywhere">${l.name}${place(l) === 99 ? raw(' <span class="xs">not in the plan</span>') : ''}</div><button class="chip" data-act="say" data-id="${l.id}" aria-expanded="false">${l.coach_comment ? 'Edit' : 'Comment'}</button></div>
+      <div class="card">${ls.map((l) => html`<div class="meal"><div class="mealtop"><div class="grow t" style="overflow-wrap:anywhere">${l.name}${place(l) === 99 ? raw(' <span class="xs">not in the plan</span>') : ''}${l.estimated ? html` <span class="xs">· about ${n(l.kcal)} kcal, AI estimate</span>` : ''}</div><button class="chip" data-act="say" data-id="${l.id}" aria-expanded="false">${l.coach_comment ? 'Edit' : 'Comment'}</button></div>
         ${urls[l.id] ? html`<div class="mealpic"><img src="${urls[l.id]}" alt="${first}’s photo of ${l.name}"></div>` : ''}
         <p class="mealtext" id="said-${l.id}" ${l.coach_comment ? '' : 'hidden'}><b>You:</b> <span>${l.coach_comment || ''}</span></p>
         <form data-form="comment" data-id="${l.id}" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><textarea class="in" name="text" maxlength="1000" style="min-height:72px" aria-label="Comment on ${l.name}" required>${l.coach_comment || ''}</textarea><button class="btn ghost" type="submit">Send comment</button></form></div>`)}</div></div>`; })}

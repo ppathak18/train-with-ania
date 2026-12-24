@@ -43,7 +43,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
 
-If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications, 009 nutrition). Run them before pushing the matching app version.
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications, 009 nutrition, 010 AI help). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 
@@ -66,3 +66,12 @@ Change every `v=` in `index.html` to a new value before pushing. Phones keep fil
 3. The signing keys are made on first use and stay in `push_config`. Don't delete that row: every phone would have to turn notifications on again.
 
 On iPhone, notifications only work once the app is on the Home Screen (iOS 16.4 or newer).
+
+## AI help
+
+Claude drafts client summaries, replies, check-in feedback and workouts for Ania, and estimates calories in extra foods for clients. It only reads the data of clients who allowed it.
+
+1. Run `supabase/migrations-010-ai.sql` (already part of `schema.sql`).
+2. Supabase › Edge Functions: create a function named `ai` with the code in `supabase/functions/ai/index.ts`, and turn **Verify JWT** off. The function checks the sign-in itself.
+3. Edge Functions › Secrets: add `ANTHROPIC_API_KEY`. Never put the key in the app's files or in this repository.
+4. In the Claude Console, set a monthly spend limit. The app also stops at 100 requests a day for Ania and 15 for each client.

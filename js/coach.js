@@ -9,6 +9,7 @@ import { pictureCard, pictureHandlers } from './account.js';
 import { libraryRoute, loadLibrary } from './library.js';
 import { foodCard, clientFood, editPlan } from './nutrition.js';
 import { itemsEditor, copyItems } from './items.js';
+import { aiOn, draftInto, spark, workoutDraft, workoutDraftHandler, summaryCard, summaryHandler } from './ai.js';
 import { programsRoute, startPage, programCard, clientPrograms, stopProgram } from './programs.js';
 
 let badge = 0;
@@ -43,7 +44,7 @@ export async function route(parts) {
   if (a === 'chat') {
     const p = await q(sb.from('profiles').select('*').eq('id', b).single()); check();
     seePeople([p]);
-    return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages' });
+    return chatView({ clientId: b, title: p.full_name || 'Client', subtitle: p.goal || '', backHref: '#/coach/messages', ai: aiOn(p) });
   }
   if (a === 'programs') return programsRoute(parts.slice(1));
   if (a === 'library') return libraryRoute(parts.slice(1));
@@ -199,6 +200,7 @@ async function clientPage(id) {
     </section>
 
     ${ins.length ? html`<div><h2 class="sh">Advice</h2>${insightRows(ins)}</div>` : ''}
+    ${summaryCard(p)}
     ${blocks}
     <div><h2 class="sh">Workouts</h2>${ws.length ? html`<div class="card">${ws.map((w) => html`
       <a class="row" href="#/coach/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < todayISO() ? html`<span class="pill bad">Missed</span>` : html`<span class="pill acc">Planned</span>`}${chev()}</a>`)}</div>` : html`<div class="card pad s">No workouts yet.</div>`}</div>
@@ -211,6 +213,7 @@ async function clientPage(id) {
       <button class="btn ghost" type="submit" style="margin-top:10px">Save notes</button></form>
     <button class="btn danger" data-act="status">${p.status === 'active' ? 'Pause this client' : 'Make active again'}</button>
   </div>`, {
+    ...summaryHandler(p),
     async notes(f) { await q(sb.from('client_notes').upsert({ client_id: id, notes: formData(f).coach_notes, updated_at: new Date().toISOString() })); toast('Notes saved'); },
     async stopprogram(el) { if (await stopProgram(programs.find((x) => x.id === el.dataset.id), first)) go('#/coach/client/' + id); },
     async status() { await q(sb.from('profiles').update({ status: p.status === 'active' ? 'paused' : 'active' }).eq('id', id)); go('#/coach/client/' + id); },
@@ -240,6 +243,7 @@ async function builder(clientId, editId) {
     <form data-form="save" style="display:flex;flex-direction:column;gap:14px">
       ${recent.length ? html`<label class="field"><span>Start from an earlier workout (optional)</span><select class="in" data-change="copy"><option value="">Blank workout</option>
         ${recent.map((w) => html`<option value="${w.id}">${w.title} · ${w.profiles?.full_name || ''} · ${fmtDay(w.scheduled_on)}</option>`)}</select></label>` : ''}
+      ${old ? '' : workoutDraft()}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
         <label class="field"><span>Name</span><input class="in" name="title" id="title" value="${old?.title || ''}" placeholder="e.g. Full body A" required></label>
         <label class="field"><span>Date</span><input class="in" name="scheduled_on" type="date" value="${old?.scheduled_on || addDays(todayISO(), 1)}" required></label>
@@ -250,6 +254,7 @@ async function builder(clientId, editId) {
       <button class="btn primary" type="submit">${old ? `Save and tell ${name1}` : 'Save and send to client'}</button>
     </form></div>`, {
     ...ed.handlers,
+    ...workoutDraftHandler(ed, clientId),
     async copy(el) {
       if (!el.value) return;
       const w = await q(sb.from('workouts').select('title, note, workout_items(*)').eq('id', el.value).single());
@@ -305,7 +310,7 @@ async function workoutPage(id) {
 // ── Check-in review ──
 async function checkinPage(id) {
   const { mount, go } = openPage();
-  const c = await q(sb.from('checkins').select('*, profiles(full_name)').eq('id', id).single());
+  const c = await q(sb.from('checkins').select('*, profiles(full_name, consent_ai_at)').eq('id', id).single());
   const prev = (await q(sb.from('checkins').select('weight_kg, waist_cm').eq('client_id', c.client_id).lt('created_at', c.created_at).order('created_at', { ascending: false }).limit(1)))[0];
   const urls = await Promise.all(['photo_front', 'photo_side', 'photo_back'].map((k) => photoUrl(c[k])));
   const delta = (a, b) => (a != null && b != null ? ` (${a - b > 0 ? '+' : ''}${(a - b).toFixed(1)})` : '');
@@ -319,9 +324,11 @@ async function checkinPage(id) {
     ${c.notes ? html`<div class="card pad"><div class="xs" style="font-weight:500">From ${c.profiles?.full_name?.split(' ')[0]}</div><p class="t" style="margin:4px 0 0;white-space:pre-wrap">${c.notes}</p></div>` : ''}
     <form data-form="reply" style="display:flex;flex-direction:column;gap:10px">
       <label class="field"><span>Your feedback</span><textarea class="in" name="reply" style="min-height:120px" placeholder="What went well, what to change this week" required>${c.coach_reply || ''}</textarea></label>
+      ${aiOn(c.profiles) ? html`<button class="btn ghost" type="button" data-act="draft">${spark('Draft with AI')}</button>` : ''}
       <button class="btn primary" type="submit">${c.reviewed_at ? 'Update feedback' : 'Send feedback'}</button>
     </form>
   </div>`, {
+    draft: () => draftInto(document.querySelector('[name=reply]'), 'feedback', { checkin: id }),
     async reply(f) {
       const text = formData(f).reply.trim();
       await q(sb.from('checkins').update({ coach_reply: text, reviewed_at: new Date().toISOString() }).eq('id', id));
