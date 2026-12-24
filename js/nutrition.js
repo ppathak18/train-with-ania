@@ -4,6 +4,8 @@ import { sb, state, go, q, photoUrl, emptyFolder } from './state.js';
 import { aiOn, askAi, spark } from './ai.js';
 import { foodText } from './words.js';
 import { foodPhoto } from './foodphoto.js';
+import { sheet } from './library.js';
+import { toggleAi } from './privacy.js';
 import { weightGoal } from './insights.js';
 import { ACTIVITY, AIM, suggest, cautions, lowest, macroKcal, eaten, isNone } from './food.js';
 
@@ -28,10 +30,47 @@ const nums = (x) => (x.estimated ? 'About ' : '') + [x.kcal != null && n(x.kcal)
 
 // ───────────── Client ─────────────
 
+// ── Food photo: the button is always there, and says what is missing ──
+// Numbers from a photo need three things first: food details, the client's yes to AI, and a calorie target from Ania.
+const photoSteps = (details, plan) => [
+  { id: 'details', done: Boolean(details), title: 'Fill in your food details', text: 'Allergies, health and a few basics' },
+  { id: 'ai', done: aiOn(me()), title: 'Allow AI help', text: 'It reads your photo and estimates the numbers' },
+  { id: 'target', done: plan?.kcal != null, title: `${coachName()} sets your daily calories`, text: details ? `Only ${coachName()} can do this` : 'After your food details' },
+];
+const photoReady = (details, plan) => photoSteps(details, plan).every((s) => s.done);
+const stepsLeft = (details, plan) => {
+  const mine = photoSteps(details, plan).filter((s) => !s.done && s.id !== 'target').length;
+  return mine ? `${mine} quick step${mine === 1 ? '' : 's'} first` : `Ready once ${coachName()} sets your daily calories`;
+};
+const snapButton = (details, plan, look = 'primary') => (photoReady(details, plan)
+  ? html`<label class="btn ${look} snap">${icon.camera({ size: 20 })} <span>Track food with a photo</span><input type="file" accept="image/*" data-change="snap" aria-label="Track food with a photo"></label>`
+  : html`<button type="button" class="btn ${look}" data-act="snapsteps">${icon.camera({ size: 20 })} <span>Track food with a photo</span></button>`);
+
+// What to do before the first photo. allowed() runs after they say yes to AI help.
+function showSteps(details, plan, allowed) {
+  const ask = `#/me/chat?text=${encodeURIComponent('Hi! Could you set my daily calories, so I can track my food with photos?')}`;
+  const todo = { details: html`<a class="chip" href="#/me/food/details" aria-label="Fill in your food details">Fill in</a>`, ai: html`<button type="button" class="chip" data-allow aria-label="Allow AI help">Allow</button>`,
+    target: details ? html`<a class="chip" href="${ask}" aria-label="Ask ${coachName()} to set your daily calories">Ask</a>` : '' };
+  const d = sheet('Track food with a photo', html`<p class="s" style="margin:0">Take a photo of your meal and see its calories, protein, carbs and fat. First:</p>
+    <ol class="card steps">${photoSteps(details, plan).map((s, i) => html`<li class="row"><span class="stepno ${s.done ? 'done' : ''}">${s.done ? icon.check() : i + 1}</span><div class="grow"><div class="t">${s.title}</div><div class="s">${s.done ? 'Done' : s.text}</div></div>${s.done ? '' : todo[s.id]}</li>`)}</ol>`);
+  d.addEventListener('click', async (e) => {
+    if (e.target.closest('a')) return d.close();
+    const b = e.target.closest('[data-allow]'); if (!b) return;
+    b.disabled = true;
+    try {
+      if (!await toggleAi()) { b.disabled = false; return; }
+      d.close(); allowed();
+      if (!photoReady(details, plan)) showSteps(details, plan, allowed);
+    } catch (err) { b.disabled = false; toast(`That didn’t save. ${err.message}`); }
+  });
+}
+let picked = null; // a photo chosen on Today, opened on the Food page
+
 let visit = 0;
 export async function myFood(bar, day) {
   const { mount } = openPage();
-  const mine = ++visit, here = location.hash;
+  const mine = ++visit, here = location.hash, fromToday = picked;
+  picked = null;
   const t = todayISO(), days = Array.from({ length: 7 }, (_, i) => addDays(t, -i));
   if (!days.includes(day)) day = t;
   const [details, plan] = await Promise.all([one('food_details', me().id), one('nutrition_plans', me().id)]);
@@ -41,8 +80,9 @@ export async function myFood(bar, day) {
         <div class="big">Food that fits your goal</div>
         <div class="dim">Tell ${coachName()} what you can’t eat and anything about your health that matters. Then ${coachName()} can plan your meals.</div>
         <a class="btn primary" href="#/me/food/details" style="align-self:stretch">Fill in food details</a></div>
+      ${snapButton(details, plan, 'ghost')}
       <p class="s" style="margin:0;padding:0 4px">This is optional. Your training works without it.</p>
-    </div>${bar}`);
+    </div>${bar}`, { snapsteps: () => showSteps(details, plan, () => {}) });
     return;
   }
   const all = await q(sb.from('meal_logs').select('*').eq('client_id', me().id).gte('day', days[6]).order('created_at'));
@@ -59,13 +99,7 @@ export async function myFood(bar, day) {
   const said = (l) => (l?.coach_comment ? html`<div class="said" data-key="said">${avatar(coachName(), state.coach?.id, 28)}<p class="grow">${l.coach_comment}</p></div>` : '');
   const photoBtns = (l, attr, name) => html`<div class="picbtns" data-key="buttons"><label class="chip">${l?.photo_path ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-change="photo" ${attr} aria-label="${l?.photo_path ? 'Change' : 'Add'} photo of ${name}"></label>${l?.photo_path ? html`<button class="chip" data-act="nophoto" data-id="${l.id}" aria-label="Remove photo of ${name}">Remove photo</button>` : ''}${canGuess && l && !l.meal_id && (l.kcal == null || l.estimated) ? html`<button class="chip" data-act="guess" data-id="${l.id}" aria-label="Estimate calories in ${name}">${spark(l.estimated ? 'Estimate again' : 'Estimate calories')}</button>` : ''}</div>`;
 
-  // Numbers from a photo need two things first: the client's yes to AI, and a calorie target from Ania.
-  const snap = () => {
-    if (canGuess) return html`<div data-key="snap"><label class="btn primary snap">${icon.sparkle({ size: 20 })} <span>Track food with a photo</span><input type="file" accept="image/*" data-change="snap" aria-label="Track food with a photo"></label><p class="xs" style="margin:8px 4px 0">See the calories, protein, carbs and fat, then change them if needed.</p></div>`;
-    if (!plan) return '';
-    if (plan.kcal == null) return html`<p class="s" data-key="snap" style="margin:0;padding:0 4px">Calorie tracking from photos starts once ${coachName()} sets your daily calorie target.</p>`;
-    return html`<div class="card" data-key="snap"><a class="row" href="#/me/profile"><div class="grow"><div class="t">Track food with a photo</div><div class="s">Allow AI help first, under Your details</div></div>${chev()}</a></div>`;
-  };
+  const snap = () => html`<div data-key="snap">${snapButton(details, plan)}<p class="xs" style="margin:8px 4px 0">${photoReady(details, plan) ? 'See the calories, protein, carbs and fat, then change them if needed.' : stepsLeft(details, plan)}</p></div>`;
 
   // The total is there before the first tick too, so ticking doesn't move the meals under their finger.
   const view = () => {
@@ -110,6 +144,22 @@ export async function myFood(bar, day) {
     if (focus && document.activeElement === document.body) document.querySelector(focus)?.focus({ preventScroll: true });
   };
   const mealOf = (el) => plan?.meals.find((m) => m.id === el.dataset.m);
+  const readPhoto = async (f) => {
+    const on = day;
+    await foodPhoto(f, {
+      meals: planned().filter((r) => !r.log).map((r) => r.m), dayText: on === t ? 'today' : dateOf(on),
+      async save(row, blob) {
+        const path = `${me().id}/${crypto.randomUUID()}.jpg`;
+        await q(sb.storage.from('meals').upload(path, blob, { contentType: 'image/jpeg' }));
+        try {
+          const full = { ...row, client_id: me().id, day: on, estimated: row.kcal != null, photo_path: path };
+          put(await q((row.meal_id ? sb.from('meal_logs').upsert(full, { onConflict: 'client_id,day,meal_id' }) : sb.from('meal_logs').insert(full)).select().single()));
+        } catch (e) { await sb.storage.from('meals').remove([path]).catch(() => {}); throw e; }
+        urls[path] = await photoUrl(path, 'meals').catch(() => null);
+        redraw(); toast('Added');
+      },
+    });
+  };
   const handlers = {
     async day(el) { day = el.dataset.d; await load(logsOf(day)); redraw(`[data-d="${day}"]`); },
     async tick(el) {
@@ -138,22 +188,8 @@ export async function myFood(bar, day) {
       }
       chip.inert = false; redraw();
     },
-    async snap(el) {
-      const f = el.files[0], on = day; el.value = ''; if (!f) return;
-      await foodPhoto(f, {
-        meals: planned().filter((r) => !r.log).map((r) => r.m), dayText: on === t ? 'today' : dateOf(on),
-        async save(row, blob) {
-          const path = `${me().id}/${crypto.randomUUID()}.jpg`;
-          await q(sb.storage.from('meals').upload(path, blob, { contentType: 'image/jpeg' }));
-          try {
-            const full = { ...row, client_id: me().id, day: on, estimated: row.kcal != null, photo_path: path };
-            put(await q((row.meal_id ? sb.from('meal_logs').upsert(full, { onConflict: 'client_id,day,meal_id' }) : sb.from('meal_logs').insert(full)).select().single()));
-          } catch (e) { await sb.storage.from('meals').remove([path]).catch(() => {}); throw e; }
-          urls[path] = await photoUrl(path, 'meals').catch(() => null);
-          redraw(); toast('Added');
-        },
-      });
-    },
+    snapsteps: () => showSteps(details, plan, () => redraw()),
+    async snap(el) { const f = el.files[0]; el.value = ''; if (f) await readPhoto(f); },
     async nophoto(el) {
       const l = all.find((x) => x.id === el.dataset.id);
       await q(sb.storage.from('meals').remove([l.photo_path]));
@@ -174,6 +210,7 @@ export async function myFood(bar, day) {
     },
   };
   mount(view(), handlers);
+  if (fromToday && photoReady(details, plan)) readPhoto(fromToday).catch((e) => toast(e.message));
 }
 
 export async function foodDetailsPage() {
@@ -225,13 +262,25 @@ export async function foodDetailsPage() {
   });
 }
 
-// The line on the client's Today page.
+// Food on the client's Today page: how the day is going, and the photo button.
 export async function foodToday() {
-  const [plan, logs] = await Promise.all([one('nutrition_plans', me().id), q(sb.from('meal_logs').select('meal_id, kcal').eq('client_id', me().id).eq('day', todayISO()))]);
-  if (!plan) return '';
-  const kcal = eaten(logs).kcal, sum = plan.kcal && kcal ? `${n(kcal)} of ${n(plan.kcal)} kcal` : '';
-  const done = plan.meals.filter((m) => logs.some((l) => l.meal_id === m.id)).length;
-  return html`<a href="#/me/food" class="card row"><span class="ic-wrap">${icon.bowl()}</span><div class="grow"><div class="t">Food today</div><div class="s">${plan.meals.length ? `${done} of ${plan.meals.length} meals ticked${sum && ' · ' + sum}` : sum ? sum : plan.kcal ? `Target ${n(plan.kcal)} kcal` : 'See your plan'}</div></div>${chev()}</a>`;
+  const [details, plan, logs] = await Promise.all([one('food_details', me().id), one('nutrition_plans', me().id), q(sb.from('meal_logs').select('meal_id, kcal').eq('client_id', me().id).eq('day', todayISO()))]);
+  const view = () => {
+    const kcal = eaten(logs).kcal, sum = plan?.kcal && kcal ? `${n(kcal)} of ${n(plan.kcal)} kcal` : '';
+    const done = plan ? plan.meals.filter((m) => logs.some((l) => l.meal_id === m.id)).length : 0;
+    const line = plan ? html`<a href="#/me/food" class="row"><span class="ic-wrap">${icon.bowl()}</span><div class="grow"><div class="t">Food today</div><div class="s">${plan.meals.length ? `${done} of ${plan.meals.length} meals ticked${sum && ' · ' + sum}` : sum ? sum : plan.kcal ? `Target ${n(plan.kcal)} kcal` : 'See your plan'}</div></div>${chev()}</a>` : '';
+    if (photoReady(details, plan)) return html`<div class="card">${line}<div class="foodsnap">${snapButton(details, plan, 'ghost')}</div></div>`;
+    // A plan without calories may be Ania's choice, so Today doesn't push counting them.
+    if (plan && plan.kcal == null) return html`<div class="card">${line}</div>`;
+    return html`<div class="card">${line}<button type="button" class="row" data-act="snapsteps"><span class="ic-wrap">${icon.camera()}</span><div class="grow"><div class="t">Track food with a photo</div><div class="s">${stepsLeft(details, plan)}</div></div>${chev()}</button></div>`;
+  };
+  return {
+    view: html`<div data-food>${view()}</div>`,
+    handlers: {
+      snapsteps: () => showSteps(details, plan, () => { const el = document.querySelector('[data-food]'); if (el) el.innerHTML = String(view()); }),
+      snap(el) { picked = el.files[0] || null; if (picked) go('#/me/food'); },
+    },
+  };
 }
 
 // ───────────── Ania ─────────────

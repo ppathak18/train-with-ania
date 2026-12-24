@@ -181,6 +181,7 @@ export const icon = {
   up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, ...o }),
   play: (o) => svg('<path d="M7 4.5v15l12-7.5z"/>', { fill: 'currentColor', ...o }),
   trash: (o) => svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', o),
+  camera: (o) => svg('<path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.3"/>', o),
   bell: own('bell'),
   trophy: own('trophy'),
   flame: own('flame'),

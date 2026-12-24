@@ -93,6 +93,8 @@ async function today() {
 
     ${next && next.scheduled_on <= todayISO() ? [nextCard, weekCard] : [weekCard, nextCard]}
 
+    ${food.view}
+
     ${nearCard(nearly(done, run))}
 
     ${pushAsk()}
@@ -100,8 +102,6 @@ async function today() {
     ${programs[0] ? html`<a href="#/me/program/${programs[0].id}" class="card row"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
 
     ${habits.view}
-
-    ${food}
 
     ${next?.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<div class="grow"><div class="xs" style="font-weight:500">${coachName()}’s note</div><div class="t" style="font-size:15px;line-height:21px">${next.note}</div></div></div>` : ''}
 
@@ -115,7 +115,7 @@ async function today() {
     ${upcoming.length > 1 ? html`<div><h2 class="sh">Coming up</h2><div class="card">${upcoming.slice(1).map((w) => html`
       <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
     <a class="link" href="#/me/workouts" style="align-self:center">All workouts</a>
-  </div>${tabBar(tabs(unread), 'today')}`, { ...askHandlers, ...habits.handlers });
+  </div>${tabBar(tabs(unread), 'today')}`, { ...askHandlers, ...habits.handlers, ...food.handlers });
   fillAsk();
   const stop = habits.start(); if (stop) onLeave(stop);
   if (next) loadWorkout(next.id).then(keepWorkout).catch(() => {}); // so it opens in a gym without signal

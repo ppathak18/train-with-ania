@@ -355,6 +355,13 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
 .plate .row .grow{min-width:0;overflow-wrap:anywhere}
 .reading{margin:0;padding:20px 4px;text-align:center}
 
+.foodsnap{padding:4px 16px 16px}
+button.row{cursor:pointer}
+.steps{list-style:none;margin:0;padding:0;flex:none}
+.steps .chip{flex:none;display:inline-flex;align-items:center;background:rgba(255,255,255,.12);color:#fff;text-decoration:none;height:44px;border-radius:22px;padding:0 16px}
+.stepno{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid #8D9AA1;font-size:15px;font-weight:500}
+.stepno.done{background:var(--ok);border-color:transparent;color:var(--on-light)}
+
 /* Strength levels and the share picture */
 .lift .band{margin:10px 0 6px}
 .lifttop{display:flex;align-items:center;justify-content:space-between;gap:12px}
