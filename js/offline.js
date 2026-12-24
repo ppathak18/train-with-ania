@@ -108,7 +108,12 @@ export function keepWorkout(data) {
   const newest = Object.values(all).sort((a, b) => b.at - a.at).slice(0, KEEP);
   store.set('kept', { ...k, workouts: Object.fromEntries(newest.map((x) => [x.w.id, x])) });
 }
-export const forgetKept = () => store.set('kept', null);
+export const forgetKept = () => { store.set('kept', null); store.set('checkin', null); };
+
+// ── a check-in that isn't sent yet ──
+// Kept for two days, so a call or a look at another page doesn't lose it. Photos aren't kept.
+export const checkinDraft = () => { const d = store.get('checkin'); return d && d.by === id() && Date.now() - d.at < 2 * 864e5 ? d.a : null; };
+export const keepCheckin = (a) => store.set('checkin', a && { by: id(), at: Date.now(), a });
 export function forgetAll() { open(); if (owner) store.set('box:' + owner, null); box = {}; forgetKept(); }
 
 // Ask for the real thing, but use the copy on this phone when there is no signal or it takes too long.

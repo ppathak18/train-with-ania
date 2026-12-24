@@ -21,8 +21,8 @@ const ageOf = (year) => (year ? thisYear() - year - 1 : null);
 
 const macros = (p) => [['Protein', p.protein_g], ['Carbs', p.carbs_g], ['Fat', p.fat_g]];
 const hasTargets = (p) => p.kcal != null || macros(p).some(([, v]) => v != null);
-const targetCard = (p, inner = '') => html`<section class="hero" aria-label="Daily targets"><div class="lab">Daily target</div>
-  ${p.kcal != null ? html`<div class="score" style="margin-top:14px"><span class="num" style="font-size:64px">${n(p.kcal)}<small> kcal</small></span></div>` : ''}
+const targetCard = (p, inner = '') => html`<section class="hero hero-food" aria-label="Daily targets"><div class="lab">Daily target</div>
+  ${p.kcal != null ? html`<div class="score" style="margin-top:6px"><span class="num" style="font-size:56px">${n(p.kcal)}<small> kcal</small></span></div>` : ''}
   ${inner}
   <div class="macros">${macros(p).map(([k, v]) => html`<div><b>${v == null ? '–' : v + ' g'}</b><span class="xs">${k}</span></div>`)}</div></section>`;
 

@@ -31,6 +31,7 @@ export function foodText(plan, sum) {
 }
 // Why Ania sees this score, from the part that pulls it down most.
 export function scoreText(s) {
+  if (s.concerns.length) return s.concerns.map((c) => c.text).join('. ') + '.';
   if (s.score == null) return 'A score appears after their first planned week.';
   const low = s.parts.filter((x) => x.v != null && x.v < 0.8).sort((a, b) => b.w * (1 - b.v) - a.w * (1 - a.v))[0];
   if (!low) return 'Keeping up with everything over the last 2 weeks.';

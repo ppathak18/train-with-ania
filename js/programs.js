@@ -4,6 +4,7 @@ import { sb, go, q, seePeople } from './state.js';
 import { loadLibrary } from './library.js';
 import { workoutDraft, workoutDraftHandler } from './ai.js';
 import { itemsEditor, copyItems } from './items.js';
+import { isNone } from './food.js';
 import { weekStart } from './insights.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -186,9 +187,12 @@ async function givePage(id) {
 }
 
 // ── Give a program to one client ──
+// Shown wherever Ania plans training, so an injury is never missed.
+export const injuryNote = (p) => (isNone(p.injuries) ? '' : html`<div class="card pad careful"><div class="xs">Injuries</div><p class="t">${p.injuries}</p></div>`);
+
 export async function startPage(clientId, programId) {
   const { mount, go } = openPage();
-  const [c, all, now] = await Promise.all([q(sb.from('profiles').select('id, full_name, training_days').eq('id', clientId).single()),
+  const [c, all, now] = await Promise.all([q(sb.from('profiles').select('id, full_name, training_days, injuries').eq('id', clientId).single()),
     q(sb.from('programs').select('*, program_days(week, day)').order('name')), clientPrograms(clientId)]);
   const ps = all.filter((p) => p.program_days.length), home = '#/coach/client/' + clientId, name1 = (c.full_name || 'Client').split(' ')[0];
   if (!ps.length) {
@@ -218,6 +222,7 @@ export async function startPage(clientId, programId) {
       <select class="in" data-change="move" data-d="${d}">${DAYS.map((n, j) => html`<option value="${j + 1}" ${(moved[d] || d) === j + 1 ? 'selected' : ''}>${n}</option>`)}</select></label>`)}`);
   };
   mount(html`<div class="page notabs">${back(home, c.full_name || 'Client')}<h1 class="sm">Start a program for ${name1}</h1>
+    ${injuryNote(c)}
     <form data-form="start" style="display:flex;flex-direction:column;gap:14px">
       <div class="card pad" style="display:flex;flex-direction:column;gap:14px">
         <label class="field"><span>Program</span><select class="in" data-change="program">${ps.map((x) => html`<option value="${x.id}" ${x === p ? 'selected' : ''}>${x.name} · ${many(x.weeks, 'week')}</option>`)}</select></label>

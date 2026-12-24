@@ -4,7 +4,7 @@ import { clientPrograms, programLine, myProgram } from './programs.js';
 import { pushAsk, fillAsk, askHandlers } from './push.js';
 import { howButton, showHow, swapSheet, loadLibrary } from './library.js';
 import { habitsToday } from './habits.js';
-import { put, waiting, onBox, settle, withWaiting, orKept, keptWorkout, keptWorkouts, keepWorkout } from './offline.js';
+import { put, waiting, onBox, settle, withWaiting, orKept, keptWorkout, keptWorkouts, keepWorkout, checkinDraft, keepCheckin } from './offline.js';
 import { doneWorkouts, streakOf, lifts, levelledUp, strengthCard, nearly, nearCard, WORKOUTS } from './levels.js';
 import { shareWin } from './share.js';
 import { weeksText, liftedText, weightText } from './words.js';
@@ -78,16 +78,16 @@ async function today() {
       <div class="week">${days.map((d) => html`<span class="${d.done ? 'done' : d.plan ? 'plan' : ''} ${d.now ? 'now' : ''}"><i>${d.done ? icon.check() : ''}</i><b aria-hidden="true">${d.l}</b><em class="sr">${d.name}${d.done ? ', trained' : d.plan ? ', workout planned' : ', rest'}</em></span>`)}</div>
       <div class="dim">${s.streak ? `${s.streak}-week streak` : 'Finish one workout to start a streak'}${s.volNow ? ` · ${kg(s.volNow)} lifted` : ''}</div>
     </section>`;
-  const nextCard = next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:12px;text-decoration:none">
+  const nextCard = next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:8px;text-decoration:none">
       <div class="lab">${next.scheduled_on < todayISO() ? 'Catch up · ' + fmtDay(next.scheduled_on) : 'Next workout · ' + fmtDay(next.scheduled_on)}</div>
-      <div><div class="big">${next.title}</div><div class="dim" style="color:#fff;margin-top:6px">${next.workout_items.length} exercise${next.workout_items.length === 1 ? '' : 's'} · about ${mins} min</div></div>
-      ${next.workout_items.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${next.workout_items.slice(0, 5).map((i) => html`<span style="font-size:14px;font-weight:500;color:#fff;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 11px">${i.exercise}</span>`)}</div>` : ''}
-      <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}Start workout</span>
+      <div><div class="big">${next.title}</div><div class="dim" style="color:#fff;margin-top:4px">${next.workout_items.length} exercise${next.workout_items.length === 1 ? '' : 's'} · about ${mins} min</div></div>
+      ${next.workout_items.length ? html`<div class="exnames">${next.workout_items.map((i) => i.exercise).join(', ')}</div>` : ''}
+      <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}${data.logs.some((l) => l.workout_id === next.id) ? 'Continue' : 'Start'} workout</span>
     </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`);
   // A workout due today comes first, so Start shows without scrolling.
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
-      <div><div class="kicker">${longDate()}</div><h1>${greeting()}${first ? ', ' + first : ''}</h1></div>
+      <div><div class="kicker">${longDate()}</div><h1 class="hi">${greeting()}${first ? ', ' + first : ''}</h1></div>
       <a href="#/me/profile" aria-label="Your details and sign out" style="margin-bottom:2px">${avatar(p.full_name, p.id, 44)}</a>
     </div>
 
@@ -206,19 +206,18 @@ async function workout(id, at) {
   mount(html`<div class="page notabs" style="padding-top:0">
     <div class="progress" aria-hidden="true"><i id="bar" style="--p:${pctDone() / 100}"></i></div>
     <div style="padding-top:calc(env(safe-area-inset-top) + 14px)">${back('#/me', 'Today')}</div>
-    <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)}${w.completed_at ? ' · Done' : ''}</div><h1 class="sm">${w.title}</h1>
+    <div class="wohead"><div class="grow"><div class="kicker">${fmtDay(w.scheduled_on)}${w.completed_at ? ' · Done' : ''}</div><h1 class="sm">${w.title}</h1>
       <div class="s" id="count">${logs.length} of ${total} sets · ${pctDone()}%</div>
-      <div class="s" id="sync" role="status"></div>
+      <div class="s" id="sync" role="status"></div></div>
       <button class="chip sound" type="button" data-act="sound" aria-pressed="${quiet.on ? 'false' : 'true'}">Rest sound ${quiet.on ? 'off' : 'on'}</button></div>
     ${w.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 32)}<div class="t grow" style="font-size:15px;line-height:21px">${w.note}</div></div>` : ''}
-    ${items.map((it, idx) => { const lt = lastTime[it.exercise], old = it.swapped_from; return html`<section class="card" style="padding:14px 0 8px" aria-label="${it.exercise}" data-at="${it.id}">
-      <div style="padding:0 16px 8px;display:flex;gap:12px;align-items:flex-start">
-        <span class="exno">${idx + 1}</span>
-        <div class="grow"><div class="t" style="font-weight:500">${it.exercise}</div>
+    ${items.map((it, idx) => { const lt = lastTime[it.exercise], old = it.swapped_from; return html`<section class="card exc" aria-label="${it.exercise}" data-at="${it.id}">
+      <div class="exhead"><span class="exno">${idx + 1}</span><div class="t grow">${it.exercise}</div><div class="exbtns">${howButton(it.exercises, idx)}${w.completed_at ? '' : html`<button type="button" class="chip howto" data-act="swap" data-i="${idx}" aria-label="Swap ${it.exercise}">Swap</button>`}</div></div>
+      <div class="exinfo">
         <div class="s">${it.sets} × ${it.reps}${it.load && !old ? ' · ' + it.load : ''}${it.rest_s ? ` · rest ${it.rest_s} s` : ''}</div>
         ${old ? html`<div class="xs" style="margin-top:4px">Instead of ${old}</div>` : ''}
         ${it.cue && !old ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
-        <div class="exbtns">${howButton(it.exercises, idx)}${w.completed_at ? '' : html`<button type="button" class="chip howto" data-act="swap" data-i="${idx}" aria-label="Swap ${it.exercise}">Swap</button>`}</div></div></div>
+      </div>
       <div class="sets"><span class="hd">Set</span><span class="hd">Last</span><span class="hd">kg</span><span class="hd">Reps</span><span></span></div>
       ${Array.from({ length: it.sets }, (_, k) => k + 1).map((n) => { const l = logged(it.id, n); const lp = lt?.sets.find((x) => x.set_no === n); return html`
       <div class="sets">
@@ -345,7 +344,8 @@ async function workout(id, at) {
   const restEl = document.getElementById('rest'), restT = document.getElementById('restt'), restSay = document.getElementById('restsay');
   const paint = () => {
     const left = Math.max(0, Math.ceil((rest.endAt - Date.now()) / 1000));
-    restT.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Go!';
+    const text = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Go!';
+    if (restT.textContent !== text) restT.textContent = text; // drawing more often than once a second holds up the keyboard on iPhone
     return left;
   };
   const openRest = (on) => { restEl.classList.toggle('open', on); restEl.inert = !on; };
@@ -415,10 +415,12 @@ const scale = (name, label, lo, hi, now = 3) => html`<div class="field"><span>${
 async function checkin(id) {
   const { mount, go } = openPage();
   const files = {}, gone = new Set();
+  let sent = false;
   const old = id ? await q(sb.from('checkins').select('*').eq('id', id).single()) : null;
   const shown = old ? Object.fromEntries(await Promise.all(['front', 'side', 'back'].map(async (k) => [k, await photoUrl(old['photo_' + k])]))) : {};
   const has = (k) => Boolean(old?.['photo_' + k]);
-  const val = (k) => old?.[k] ?? '';
+  const draft = old ? null : checkinDraft();
+  const val = (k) => old?.[k] ?? draft?.[k] ?? '', mark5 = (k) => old?.[k] ?? (Number(draft?.[k]) || undefined);
   const last = old ? null : (await q(sb.from('checkins').select('weight_kg, waist_cm, hips_cm, chest_cm, created_at').eq('client_id', me().id).order('created_at', { ascending: false }).limit(1)))[0];
   const sendLabel = old ? 'Save changes' : `Send to ${coachName()}`;
   const ph = (k) => (last?.[k] != null ? `Last: ${last[k]}` : '');
@@ -433,10 +435,10 @@ async function checkin(id) {
         <label class="field"><span>Chest (cm)</span><input class="in" name="chest_cm" inputmode="decimal" value="${val('chest_cm')}" placeholder="${ph('chest_cm')}"></label>
       </div></div></div>
       <div><h2 class="sh">2 · How the week felt</h2><div class="card pad" style="display:flex;flex-direction:column;gap:14px">
-        ${scale('energy', 'Energy', 'low', 'great', old?.energy)}
-        ${scale('sleep', 'Sleep', 'poor', 'great', old?.sleep)}
-        ${scale('hunger', 'Hunger', 'starving', 'full', old?.hunger)}
-        ${scale('adherence', 'Stuck to the plan', 'not at all', 'fully', old?.adherence)}
+        ${scale('energy', 'Energy', 'low', 'great', mark5('energy'))}
+        ${scale('sleep', 'Sleep', 'poor', 'great', mark5('sleep'))}
+        ${scale('hunger', 'Hunger', 'starving', 'full', mark5('hunger'))}
+        ${scale('adherence', 'Stuck to the plan', 'not at all', 'fully', mark5('adherence'))}
       </div></div>
       <div><h2 class="sh">3 · Photos</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
         ${me().consent_photos_at ? html`<div class="xs">Same spot, same light, same time of day. Other clients never see them.</div>
@@ -493,6 +495,7 @@ async function checkin(id) {
           return go('#/me/progress');
         }
         await q(sb.from('checkins').insert({ client_id: me().id, ...row }));
+        sent = true; keepCheckin(null);
         mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
           ${mark('check', 112, 'go')}
           <div><h1 class="sm">Check-in sent</h1><p class="s" style="margin:6px 0 0">${coachName()} will review it and reply here. Nice work showing up.</p></div>
@@ -501,6 +504,10 @@ async function checkin(id) {
       } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = sendLabel; }
     },
   });
+  if (old) return;
+  const form = document.querySelector('[data-form=send]');
+  const keep = () => { if (sent) return; const { weight_kg, waist_cm, hips_cm, chest_cm, energy, sleep, hunger, adherence, notes } = formData(form); keepCheckin({ weight_kg, waist_cm, hips_cm, chest_cm, energy, sleep, hunger, adherence, notes }); };
+  form.addEventListener('input', keep);
 }
 
 const say = (text, style = '') => (text ? html`<p class="s" style="margin:0;${style}">${text}</p>` : '');

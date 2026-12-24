@@ -214,6 +214,14 @@ window.addEventListener('hashchange', route);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (String(e.data?.open).startsWith('#/')) go(e.data.open); });
 // A link to the address you're already on changes nothing in the browser, so open the page ourselves
 // (for example "Go to Today" after the welcome questions).
+// Tapping a number box selects what is in it, so typing 57.5 replaces the 55 that was there.
+// iPhone Safari puts the cursor back after the tap, so it is selected again a moment later.
+document.addEventListener('focusin', (e) => {
+  const i = e.target;
+  if (!i.matches?.('input[inputmode=decimal],input[inputmode=numeric]') || !i.value) return;
+  const was = i.value, all = () => { if (document.activeElement === i && i.value === was) i.setSelectionRange(0, was.length); };
+  all(); setTimeout(all, 60);
+});
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
   const a = e.target.closest?.('a[href^="#/"]');

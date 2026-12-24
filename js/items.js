@@ -15,7 +15,7 @@ export function itemsEditor(start, lib, mayRemove = () => true) {
       <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" list="lib" data-change="named" autocomplete="off" required>
       <button type="button" class="tick" data-act="remove" data-i="${i}" aria-label="Remove exercise ${i + 1}" style="color:var(--muted)">${icon.trash({ size: 20 })}</button></div>
     <div class="xs inlib" id="lib-${i}">${inLib(it.exercise)}</div>
-    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+    <div class="plan4">
       <label class="field"><span>Sets</span><input class="in" data-i="${i}" data-k="sets" inputmode="numeric" value="${it.sets}"></label>
       <label class="field"><span>Reps</span><input class="in" data-i="${i}" data-k="reps" value="${it.reps}"></label>
       <label class="field"><span>Load</span><input class="in" data-i="${i}" data-k="load" value="${it.load}" placeholder="20 kg"></label>

@@ -124,7 +124,7 @@ b,strong{font-weight:600}
 .composer textarea{color:#fff}
 .composer textarea::placeholder{color:var(--muted)}
 .send{background:#fff;color:var(--on-light)}
-.restbar{border-radius:28px;padding:12px 12px 12px 20px}
+.restbar{border-radius:28px;padding:12px 12px 12px 20px;background:#262B2C;-webkit-backdrop-filter:none;backdrop-filter:none}
 #restt{font-weight:400!important;font-size:36px!important;line-height:1;letter-spacing:-.04em}
 
 /* ── Chat ── */
@@ -322,6 +322,8 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
 .sound{margin-top:10px;background:rgba(255,255,255,.12);color:#fff}
 .sound[aria-pressed=false]{background:none;box-shadow:inset 0 0 0 1px var(--edge-strong)}
 .restbar .grow{min-width:0}
+/* while typing, stay above the phone's own bar with the arrows and the tick */
+body:has(.sets input:focus) .restbar{bottom:calc(env(safe-area-inset-bottom) + 74px)}
 .restbar .chip{padding:0 12px}
 .restnext{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pickrow{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -349,7 +351,7 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
 .snap input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
 .snap:focus-within{outline:2px solid #fff;outline-offset:3px}
 .platepic{flex:none;border-radius:16px;overflow:hidden;background:var(--fill)}
-.platepic img{display:block;width:100%;height:180px;object-fit:cover}
+.platepic img{display:block;width:100%;height:120px;object-fit:cover}
 .plate form{display:flex;flex-direction:column;gap:14px}
 .plate .row .chip{flex:none;width:44px;height:44px;border-radius:50%;padding:0;justify-content:center;background:rgba(255,255,255,.12);color:#fff}
 .plate .row .grow{min-width:0;overflow-wrap:anywhere}
@@ -361,6 +363,20 @@ button.row{cursor:pointer}
 .steps .chip{flex:none;display:inline-flex;align-items:center;background:rgba(255,255,255,.12);color:#fff;text-decoration:none;height:44px;border-radius:22px;padding:0 16px}
 .stepno{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid #8D9AA1;font-size:15px;font-weight:500}
 .stepno.done{background:var(--ok);border-color:transparent;color:var(--on-light)}
+
+/* Ania: injuries, folded sections and check-in photos */
+.careful{border-color:#F5C65B}
+.careful .xs{color:#F5C65B;font-weight:500}
+.careful p{margin:4px 0 0;font-size:16px;line-height:22px;white-space:pre-wrap;overflow-wrap:anywhere}
+.fold summary{list-style:none;cursor:pointer}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary .chev{transform:rotate(90deg);transition:transform .2s var(--ease)}
+.fold[open]>summary .chev{transform:rotate(-90deg)}
+.fold>summary:focus-visible{outline-offset:-3px}
+.pad+.fold,.row+.fold,.fold+.fold{border-top:.5px solid var(--line)}
+.folded{display:flex;flex-direction:column;gap:16px;padding:4px 12px 16px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (prefers-reduced-motion:reduce){.fold summary .chev{transition:none}}
 
 /* Strength levels and the share picture */
 .lift .band{margin:10px 0 6px}
@@ -404,3 +420,37 @@ button.row{cursor:pointer}
 .grow{overflow-wrap:anywhere}
 .hero-photo .big,.hero-total>.big{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.14}
 .hero-total>.big{-webkit-line-clamp:4}
+
+/* compact tiles: less empty space, the same boxes to tap */
+h1.hi{font-size:clamp(22px,6.9vw,29px);line-height:1.15}
+.hero-photo{min-height:252px;background-size:auto,auto 150%,auto;background-position:0 0,66% 0,0 0}
+.hero-photo .big{font-size:clamp(30px,9vw,38px)}
+.hero-photo .exnames{font-size:15px;line-height:20px;color:#D3E4ED;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-week{padding:16px 20px}
+.hero-week .score{margin-top:6px!important}
+.hero-week .score>.num{font-size:clamp(72px,22vw,92px)}
+.hero-week .week{margin:12px 0 10px}
+.wohead{display:flex;align-items:flex-end;gap:12px;padding:0 4px}
+.wohead .sound{flex:none;margin:0;height:44px;border-radius:22px}
+.exc{padding:10px 0 8px}
+.exhead{display:flex;align-items:center;gap:10px;padding:0 16px}
+.exhead .exno{width:32px;height:32px;font-size:16px}
+.exhead .t{font-weight:500;min-width:0;overflow-wrap:anywhere}
+.exhead .exbtns{flex:none;flex-wrap:nowrap;gap:6px}
+.exhead .howto{margin:0;padding:0 13px;gap:5px}
+.exinfo{padding:0 16px 6px 58px}
+.exc .sets{padding-top:3px;padding-bottom:3px}
+@media (max-width:359px){.exhead{padding:0 12px;gap:8px}.exhead .howto{padding:0 10px}.exinfo{padding:0 12px 6px 52px}}
+.hero-food{padding:16px 20px}
+.hero-food .macros{margin-top:12px;padding-top:10px}
+.hero-food .band{background:var(--fill)!important}
+.hero-coach{padding:16px 20px}
+.hero-coach .score>.num{font-size:72px}
+.hero-total{padding:16px 20px;gap:6px}
+.hero-total .score{margin-top:4px}
+.hero-total .score>.num{font-size:clamp(72px,22vw,92px)}
+.hero-coach+.kpis .kpi{padding:12px 14px;gap:4px}
+.hero-coach+.kpis .kpi b{font-size:clamp(24px,7.4vw,30px)}
+.facts .row{min-height:44px;padding-top:7px;padding-bottom:7px}
+.plan4{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.9fr);gap:8px}
+.plan4 .in{padding:0 10px}

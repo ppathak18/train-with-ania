@@ -62,7 +62,7 @@ export function showHow(ex) {
     ${ex.how ? html`<p class="how">${ex.how}</p>` : ''}
     ${v ? html`<a class="${v.embed ? 'link' : 'btn primary'}" style="align-self:center" target="_blank" rel="noopener" href="${v.url}">${v.embed ? 'Video not playing? Open it in ' + v.site : 'Watch on ' + v.site}</a>` : ''}`);
 }
-export const howButton = (ex, i) => (ex && (ex.video_url || ex.how) ? html`<button type="button" class="chip howto" data-act="how" data-i="${i}" aria-label="How to do ${ex.name}">${ex.video_url ? icon.play({ size: 14 }) : ''}${ex.video_url ? 'Watch how' : 'How to'}</button>` : '');
+export const howButton = (ex, i) => (ex && (ex.video_url || ex.how) ? html`<button type="button" class="chip howto" data-act="how" data-i="${i}" aria-label="How to do ${ex.name}">${ex.video_url ? icon.play({ size: 14 }) : ''}${ex.video_url ? 'Watch' : 'How to'}</button>` : '');
 
 // Choose one or more exercises; onAdd gets their names in the order they were ticked.
 export function pickExercises(lib, onAdd) {

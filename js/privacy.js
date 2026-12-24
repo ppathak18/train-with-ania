@@ -46,7 +46,7 @@ const sections = () => [
     <li><b>Food:</b> optional. Delete your food details at any time under Food, and your nutrition plan, logged meals and meal photos go too.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>
     <li><b>Complain:</b> you can go to the data protection authority where you live.</li></ul>`],
-  ['On your phone', html`<p>The app saves your sign-in, and your welcome answers until you send them. So that it works without signal, it also keeps its own files, your name, your next workouts with your earlier weights, and any ticks not sent yet. Signing out removes the workouts. Ticks not sent yet stay until you sign in again. It uses no advertising or tracking cookies.</p>`],
+  ['On your phone', html`<p>The app saves your sign-in, and your welcome answers until you send them. So that it works without signal, it also keeps its own files, your name, your next workouts with your earlier weights, any ticks not sent yet, and a check-in you started but haven’t sent (for two days, without its photos). Signing out removes the workouts and the unsent check-in. Ticks not sent yet stay until you sign in again. It uses no advertising or tracking cookies.</p>`],
 ];
 
 export function privacyPage() {
