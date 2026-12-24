@@ -224,6 +224,8 @@ export const fmtDay = (iso) => {
   if (d === addDays(todayISO(), -1)) return 'Yesterday';
   return new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 };
+// A date that stays right when a message is read later, like "Sat 26 Dec".
+export const dateOf = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 export const fmtTime = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 export const daysAgo = (ts) => Math.floor((Date.now() - new Date(ts).getTime()) / 86400000);
 export const ago = (ts) => {

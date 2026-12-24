@@ -10,7 +10,7 @@ import { shareWin } from './share.js';
 import { weeksText, liftedText, weightText } from './words.js';
 import { chatView } from './chat.js';
 import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
-import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote } from './insights.js';
+import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote, toReview } from './insights.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
@@ -48,7 +48,7 @@ async function today() {
   const [data, upcoming, lastMsg, unread, programs, food, done] = await Promise.all([
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
-      .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(5)),
+      .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(20)),
     q(sb.from('messages').select('body, created_at, read_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(8)),
     unreadCount(),
     clientPrograms(p.id),
@@ -58,10 +58,11 @@ async function today() {
   const s = computeClient(p, data), run = streakOf(done);
   s.streak = run.n;
   const ins = clientInsights(s);
-  const next = upcoming[0];
+  // Today's workout first. Without one: a missed one from the last week, then what comes next.
+  const next = upcoming.find((w) => w.scheduled_on === todayISO()) || upcoming[0], later = upcoming.filter((w) => w !== next && w.scheduled_on >= todayISO()).slice(0, 4);
   const lastReply = data.checkins.find((c) => c.coach_reply);
   // Ania's own words come before messages the app wrote for her. Feedback already shown below isn't repeated.
-  const news = lastMsg.filter((m) => !lastReply || m.body !== 'I reviewed your check-in: ' + lastReply.coach_reply);
+  const news = lastMsg.filter((m) => !lastReply || !['I reviewed your check-in: ', 'I updated my feedback on your check-in: '].some((x) => m.body === x + lastReply.coach_reply));
   const fresh = news.filter((m) => !m.read_at), own = fresh.filter((m) => !autoNote(m.body));
   const say = [...own, ...fresh.filter((m) => !own.includes(m))].slice(0, 2);
   const first = (p.full_name || '').split(' ')[0];
@@ -120,7 +121,7 @@ async function today() {
 
     ${own.length ? '' : fromCoach}
 
-    ${upcoming.length > 1 ? html`<div><h2 class="sh">Coming up</h2><div class="card">${upcoming.slice(1).map((w) => html`
+    ${later.length ? html`<div><h2 class="sh">Coming up</h2><div class="card">${later.map((w) => html`
       <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
     <a class="link" href="#/me/workouts" style="align-self:center">All workouts</a>
   </div>${tabBar(tabs(unread), 'today')}`, { ...askHandlers, ...habits.handlers, ...food.handlers });
@@ -579,7 +580,7 @@ async function progress() {
   setTimeout(() => countUp()); // once the page is on screen
   mount(html`<div class="page"><h1 style="padding:0 4px">Progress</h1>
     ${blocks}
-    ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`<a class="row" href="#/me/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div>${c.reviewed_at ? html`<div class="s">Reviewed by ${coachName()}</div>` : html`<div class="s">Waiting for ${coachName()}</div>`}</div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : ''}${chev()}</a>`)}</div></div>` : html`<a href="#/me/checkin" style="color:inherit">${emptyState('clip', 'Send your first check-in', 'It starts your weight chart and photos.')}</a>`}
+    ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`<a class="row" href="#/me/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div>${!toReview(c) ? html`<div class="s">Reviewed by ${coachName()}</div>` : html`<div class="s">Waiting for ${coachName()}</div>`}</div>${!toReview(c) ? html`<span class="pill ok">Reviewed</span>` : ''}${chev()}</a>`)}</div></div>` : html`<a href="#/me/checkin" style="color:inherit">${emptyState('clip', 'Send your first check-in', 'It starts your weight chart and photos.')}</a>`}
   </div>${tabBar(tabs(0), 'progress')}`, {
     async sharelift(el) {
       el.disabled = true;

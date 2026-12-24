@@ -1,6 +1,6 @@
 // Weekly programs: Ania's plans, giving one to a client, and the client's own view of it.
-import { html, openPage, toast, formData, icon, back, avatar, fmtDay, todayISO, addDays, emptyState } from './ui.js';
-import { sb, go, q, seePeople } from './state.js';
+import { html, openPage, toast, formData, icon, back, avatar, fmtDay, dateOf, todayISO, addDays, emptyState } from './ui.js';
+import { sb, state, go, q, seePeople } from './state.js';
 import { loadLibrary } from './library.js';
 import { workoutDraft, workoutDraftHandler } from './ai.js';
 import { itemsEditor, copyItems } from './items.js';
@@ -10,7 +10,6 @@ import { weekStart } from './insights.js';
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const chev = () => html`<span class="chev">${icon.chev()}</span>`;
-const dateOf = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const between = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
 const weekOf = (cp, iso) => Math.floor(between(cp.starts_on, iso) / 7) + 1;
 const byDay = (a, b) => a.week - b.week || a.day - b.day;
@@ -255,9 +254,10 @@ export const programCard = (clientId, list) => html`<div><h2 class="sh">Program<
     <div class="row"><div class="grow"><div class="t">${cp.name}</div><div class="s">${programLine(cp)}</div></div><button class="chip" data-act="stopprogram" data-id="${cp.id}" style="background:rgba(255,255,255,.12)" aria-label="Stop ${cp.name}">Stop</button></div>`)}
     <a class="row" href="#/coach/client/${clientId}/program"><div class="grow t">${list.length ? 'Start another program' : 'Start a program'}</div>${chev()}</a></div></div>`;
 export async function stopProgram(cp, who) {
-  if (!confirm(`Stop ${cp.name} for ${who}? Planned workouts from today on are deleted. Workouts with logged sets stay.`)) return false;
+  if (!confirm(`Stop ${cp.name} for ${who}? Planned workouts from today on are deleted. Workouts with logged sets stay. ${who} gets a message.`)) return false;
   const n = await q(sb.rpc('stop_program', { p_id: cp.id, p_from: todayISO() }));
-  toast(`${cp.name} stopped. ${many(n, 'planned workout')} removed.`);
+  const told = await sb.from('messages').insert({ client_id: cp.client_id, sender_id: state.profile.id, body: `I stopped your program: ${cp.name}` });
+  toast(told.error ? `${cp.name} stopped, but the message to ${who} didn’t send` : `${cp.name} stopped. ${many(n, 'planned workout')} removed.`);
   return true;
 }
 

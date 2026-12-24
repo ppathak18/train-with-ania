@@ -2,6 +2,7 @@
 import { sb, q, qAll, seePeople } from './state.js';
 import { todayISO, addDays, daysAgo } from './ui.js';
 import { habitWeek } from './habits.js';
+import { isNone } from './food.js';
 
 export const weekStart = (iso = todayISO()) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
 const dayOf = (ts) => new Date(ts).toLocaleDateString('en-CA');
@@ -20,7 +21,7 @@ export async function loadData(clientId) {
     qAll(() => own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21))).order('id')),
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
-    qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
+    qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, edited_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body, photo_path').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('habits').select('id, client_id, name, target, position, created_at').is('archived_at', null)).order('position').order('id')),
     qAll(() => own(sb.from('habit_logs').select('habit_id, client_id, day, done_at').gte('day', addDays(todayISO(), clientId ? -60 : -14))).order('day').order('habit_id')),
@@ -36,9 +37,9 @@ const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_a
   .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
 
 // Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
-const AUTO_COACH = /^(New workouts? for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
+const AUTO_COACH = /^(New workouts? for [^:]+: |I changed your workout for [^:]+: |I removed your workout for [^:]+: |I stopped your program: |Your new program is ready: |I reviewed your check-in: |I updated my feedback on your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
 // The same messages as a title, the rest of the text, an icon and the page they are about. Null for a normal message.
-const NOTE_KINDS = [[/^(New workout|I changed your workout)/, 'dumbbell', '#/me/workouts'], [/^Your new program/, 'today', '#/me'], [/^I reviewed/, 'clip', '#/me/progress'], [/daily habits/, 'check', '#/me'], [/^(Your nutrition|About your meal)/, 'bowl', '#/me/food']];
+const NOTE_KINDS = [[/^(New workout|I (changed|removed) your workout)/, 'dumbbell', '#/me/workouts'], [/^(Your new program|I stopped your program)/, 'today', '#/me'], [/^I (reviewed|updated my feedback)/, 'clip', '#/me/progress'], [/daily habits/, 'check', '#/me'], [/^(Your nutrition|About your meal)/, 'bowl', '#/me/food']];
 export function autoNote(body) {
   if (!AUTO_COACH.test(body)) return null;
   const [, icon, href] = NOTE_KINDS.find(([re]) => re.test(body));
@@ -52,12 +53,23 @@ const AUTO_CLIENT = /^Finished .+! \d+ sets/;
 const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;
 const JUST_THANKS = /^(ok(ay)?|great|perfect|cool|got it|will do|(ok(ay)?,? )?(many )?(thanks|thank you|thx)( so much| a lot| ania)?)?[\s!.\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]*$/iu;
 
+// "That felt much better, thank you!" needs no answer, "Thanks, but my knee hurts" does. So every word has to be a kind one.
+const THANK_WORDS = /^(thanks?|thx|thankyou|you|so|very|much|many|a|lot|ania|for|the|this|that|it|its|it's|that's|was|is|felt|feels|i|i'm|really|all|and|again|great|good|better|best|perfect|super|amazing|awesome|lovely|nice|happy|love|loved|help|helped|helpful|workout|session|plan|feedback|reply|ok|okay|dank|je|wel|dankje|dankjewel|bedankt|dziękuję|dzięki)$/u;
+const kindThanks = (body) => {
+  const words = body.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}'?]+/gu, ' ').trim().split(' ');
+  return words.length <= 14 && words.some((w) => /^(thank|thx|dank|bedankt|dzi[eę]k)/.test(w)) && words.every((w) => THANK_WORDS.test(w));
+};
+
+// A check-in is Ania's to look at when it is new, or changed after her feedback.
+export const changedAfter = (c) => Boolean(c.reviewed_at && c.edited_at && new Date(c.edited_at) > new Date(c.reviewed_at));
+export const toReview = (c) => !c.reviewed_at || changedAfter(c);
+
 // The client's message that still needs an answer from Ania, or null. msgs are newest first.
 export function waitingFor(clientId, msgs) {
   let finished = null;
   for (const m of msgs) {
     if (m.sender_id !== clientId) { if (AUTO_COACH.test(m.body)) continue; break; }
-    if ((!m.photo_path && JUST_THANKS.test(m.body.trim())) || FOOD_NOTE.test(m.body)) continue;
+    if ((!m.photo_path && (JUST_THANKS.test(m.body.trim()) || kindThanks(m.body))) || FOOD_NOTE.test(m.body)) continue;
     if (!AUTO_CLIENT.test(m.body)) return m;
     finished ||= m;
   }
@@ -152,7 +164,7 @@ export function computeClient(p, data) {
 
   const upcoming = ws.filter((w) => !w.completed_at && w.scheduled_on >= t && w.scheduled_on <= addDays(t, 7));
   const missed = ws.filter((w) => !w.completed_at && w.scheduled_on < t && w.scheduled_on >= addDays(t, -7));
-  const pendingCheckins = cis.filter((c) => !c.reviewed_at);
+  const pendingCheckins = cis.filter(toReview);
   const unanswered = waitingFor(p.id, msgs);
 
   // Food, for Ania: 'plan' when details came in without a plan, 'check' when they changed after it, 'quiet' when no meal was logged for 3 days.
@@ -208,7 +220,9 @@ export function coachInsights(stats) {
       if (daysAgo(p.created_at) >= 2 && !resting) out.push({ rank: 5, tone: 'plan', icon: 'clip', who: p, title: `${n} hasn’t filled in the welcome form`, short: 'Welcome form', detail: `Joined ${daysAgo(p.created_at)} days ago`, action: { label: 'Remind', href: chat(p.id, `Hi ${n}! Welcome aboard. When you get a minute, please fill in the short form in the app so I can plan your training.`) } });
       continue;
     }
+    if (p.health_changed_at) out.push({ rank: 0, tone: 'risk', icon: 'bell', who: p, title: `${n} changed the injuries or health details`, short: 'Check injuries', detail: isNone(p.injuries) ? 'Now says: none' : `“${p.injuries.slice(0, 80)}${p.injuries.length > 80 ? '…' : ''}”`, action: { label: 'Check', href: `#/coach/client/${p.id}` } });
     for (const c of s.pendingCheckins) {
+      if (changedAfter(c)) { out.push({ rank: 1, tone: 'plan', icon: 'clip', who: p, title: `${n} changed a check-in`, short: 'Changed check-in', detail: 'Changed after your feedback', action: { label: 'Review', href: `#/coach/checkin/${c.id}` } }); continue; }
       const age = daysAgo(c.created_at), worry = c === s.lastCi ? s.concerns.filter((x) => ['low', 'plan', 'weight'].includes(x.key)).map((x) => x.text).join(' · ') : '';
       out.push({ rank: worry || age >= 2 ? 1 : 3, tone: worry ? 'risk' : 'plan', icon: 'clip', who: p, title: `Review ${n}’s check-in`, short: 'Review check-in', detail: worry || (age ? `Waiting ${age} day${age > 1 ? 's' : ''}` : 'Sent today'), action: { label: 'Review', href: `#/coach/checkin/${c.id}` } });
     }

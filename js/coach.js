@@ -1,5 +1,5 @@
-import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit, clientTasks } from './ui.js';
-import { loadData, computeClient, coachInsights, byClient, bandOf, weekStart } from './insights.js';
+import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, dateOf, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit, clientTasks } from './ui.js';
+import { loadData, computeClient, coachInsights, byClient, bandOf, weekStart, toReview, changedAfter } from './insights.js';
 import { sb, state, go, q, photoUrl, photoUrls, seePeople } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
@@ -14,6 +14,7 @@ import { habitCard, habitsPage } from './habits.js';
 import { aiOn, draftInto, spark, workoutDraft, workoutDraftHandler, summaryCard, summaryHandler } from './ai.js';
 import { planPage, repeatPage } from './plan.js';
 import { programsRoute, startPage, programCard, clientPrograms, stopProgram, injuryNote } from './programs.js';
+import { isNone } from './food.js';
 
 let badge = 0;
 const tabs = () => [
@@ -194,7 +195,7 @@ async function clients() {
 // A closed section that opens on tap.
 const fold = (title, body, sub = '') => html`<details class="fold"><summary class="row"><div class="grow"><div class="t">${title}</div>${sub ? html`<div class="s">${sub}</div>` : ''}</div>${chev()}</summary>${body}</details>`;
 const workoutRow = (w) => html`<a class="row" href="#/coach/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${w.completed_at ? html`<span class="pill ok">Done</span>` : w.scheduled_on < todayISO() ? html`<span class="pill bad">Missed</span>` : html`<span class="pill acc">Planned</span>`}${chev()}</a>`;
-const checkinRow = (c) => html`<a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${[c.weight_kg && c.weight_kg + ' kg', c.adherence && `plan ${c.adherence}/5`].filter(Boolean).join(' · ')}</div></div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : html`<span class="pill acc">To review</span>`}${chev()}</a>`;
+const checkinRow = (c) => html`<a class="row" href="#/coach/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}</div><div class="s">${[c.weight_kg && c.weight_kg + ' kg', c.adherence && `plan ${c.adherence}/5`].filter(Boolean).join(' · ')}</div></div>${!toReview(c) ? html`<span class="pill ok">Reviewed</span>` : html`<span class="pill acc">${changedAfter(c) ? 'Changed' : 'To review'}</span>`}${chev()}</a>`;
 
 // ── One client ──
 async function clientPage(id) {
@@ -223,7 +224,7 @@ async function clientPage(id) {
       <a class="btn ghost" href="#/coach/chat/${p.id}">${icon.chat({ size: 18 })} Message</a>
       <a class="btn primary" href="#/coach/client/${p.id}/new">${icon.plus({ size: 18 })} Workout</a>
     </div>
-    ${injuryNote(p)}
+    ${p.health_changed_at ? html`<div class="card pad careful"><div class="xs">Injuries, changed ${inText(p.health_changed_at)}</div><p class="t">${isNone(p.injuries) ? 'None now' : p.injuries}</p><button class="btn ghost" type="button" data-act="seen" style="margin-top:12px">I’ve seen this</button></div>` : injuryNote(p)}
 
     <section class="card" aria-label="Score">
       <div class="pad" style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
@@ -252,6 +253,10 @@ async function clientPage(id) {
   </div>`, {
     ...summaryHandler(p),
     async notes(f) { await q(sb.from('client_notes').upsert({ client_id: id, notes: formData(f).coach_notes, updated_at: new Date().toISOString() })); toast('Notes saved'); },
+    async seen() {
+      // Only this version: if it changed again meanwhile, the page shows the new words.
+      await q(sb.from('profiles').update({ health_changed_at: null }).eq('id', id).eq('health_changed_at', p.health_changed_at)); go('#/coach/client/' + id);
+    },
     async stopprogram(el) { if (await stopProgram(programs.find((x) => x.id === el.dataset.id), first)) go('#/coach/client/' + id); },
     async status() { await q(sb.from('profiles').update({ status: p.status === 'active' ? 'paused' : 'active' }).eq('id', id)); go('#/coach/client/' + id); },
   });
@@ -321,12 +326,12 @@ async function builder(clientId, editId) {
           const dropped = old.workout_items.map((x) => x.id).filter((x) => !clean.some((it) => it.id === x));
           if (dropped.length) await q(sb.from('workout_items').delete().in('id', dropped));
           await q(sb.from('workouts').update({ title: d.title.trim(), scheduled_on: d.scheduled_on, note: d.note.trim() || null }).eq('id', editId));
-          await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `I changed your workout for ${inText(d.scheduled_on)}: ${d.title.trim()}` });
+          await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `I changed your workout for ${dateOf(d.scheduled_on)}: ${d.title.trim()}` });
           toast('Workout updated'); return go('#/coach/workout/' + editId);
         }
         const w = await q(sb.from('workouts').insert({ client_id: clientId, title: d.title.trim(), scheduled_on: d.scheduled_on, note: d.note.trim() || null }).select().single());
         await q(sb.from('workout_items').insert(rows.map((r) => ({ workout_id: w.id, ...r }))));
-        await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `New workout for ${inText(d.scheduled_on)}: ${d.title.trim()}` });
+        await sb.from('messages').insert({ client_id: clientId, sender_id: meId(), body: `New workout for ${dateOf(d.scheduled_on)}: ${d.title.trim()}` });
         toast('Workout sent'); go('#/coach/client/' + clientId);
       } catch (e) { err.textContent = e.message; btn.disabled = false; }
     },
@@ -349,17 +354,23 @@ async function workoutPage(id) {
     ${w.completed_at ? '' : html`<a class="btn primary" href="#/coach/workout/${id}/edit">Edit workout</a>`}
     <button class="btn danger" data-act="del">Delete workout</button>
   </div>`, {
-    async del() { if (!confirm('Delete this workout and its logged sets?')) return; await q(sb.from('workouts').delete().eq('id', id)); toast('Deleted'); go('#/coach/client/' + w.client_id); },
+    async del() {
+      // A workout still ahead would just vanish from the client's phone, so they are told.
+      const tell = !w.completed_at && w.scheduled_on >= todayISO(), who = (w.profiles?.full_name || 'The client').split(' ')[0];
+      if (!confirm(`Delete this workout and its logged sets?${tell ? ` ${who} gets a message.` : ''}`)) return;
+      await q(sb.from('workouts').delete().eq('id', id));
+      const told = tell ? await sb.from('messages').insert({ client_id: w.client_id, sender_id: meId(), body: `I removed your workout for ${dateOf(w.scheduled_on)}: ${w.title}` }) : {};
+      toast(told.error ? `Deleted, but the message to ${who} didn’t send` : 'Deleted'); go('#/coach/client/' + w.client_id); },
   });
 }
 
 // ── Check-ins waiting for feedback, longest wait first ──
 async function waitingCheckins() {
   const { mount } = openPage();
-  const [people, cis] = await Promise.all([clientList(), q(sb.from('checkins').select('id, client_id, created_at').is('reviewed_at', null).order('created_at'))]);
-  const list = cis.map((c) => ({ c, p: people.find((p) => p.id === c.client_id) })).filter((x) => x.p?.status === 'active');
+  const [people, cis] = await Promise.all([clientList(), q(sb.from('checkins').select('id, client_id, created_at, reviewed_at, edited_at').or('reviewed_at.is.null,edited_at.not.is.null').order('created_at'))]);
+  const list = cis.filter(toReview).map((c) => ({ c, p: people.find((p) => p.id === c.client_id) })).filter((x) => x.p?.status === 'active');
   mount(html`<div class="page notabs">${back('#/coach', 'Today')}<h1 class="sm">Check-ins to review</h1>
-    ${list.length ? html`<div class="card">${list.map(({ c, p }) => html`<a class="row" href="#/coach/checkin/${c.id}">${avatar(p.full_name, p.id)}<div class="grow"><div class="t">${p.full_name || p.email}</div><div class="s">Sent ${inText(c.created_at)}</div></div>${chev()}</a>`)}</div>` : emptyState('check', 'All caught up', 'New check-ins show here.')}
+    ${list.length ? html`<div class="card">${list.map(({ c, p }) => html`<a class="row" href="#/coach/checkin/${c.id}">${avatar(p.full_name, p.id)}<div class="grow"><div class="t">${p.full_name || p.email}</div><div class="s">${changedAfter(c) ? `Changed ${inText(c.edited_at)}, after your feedback` : `Sent ${inText(c.created_at)}`}</div></div>${chev()}</a>`)}</div>` : emptyState('check', 'All caught up', 'New check-ins show here.')}
   </div>`);
 }
 
@@ -393,16 +404,20 @@ async function checkinPage(id) {
     <form data-form="reply" style="display:flex;flex-direction:column;gap:10px">
       <label class="field"><span>Your feedback</span><textarea class="in" name="reply" style="min-height:120px" placeholder="What went well, what to change this week" required>${c.coach_reply || ''}</textarea></label>
       ${aiOn(c.profiles) ? html`<button class="btn ghost" type="button" data-act="draft">${spark('Draft with AI')}</button>` : ''}
-      <button class="btn primary" type="submit">${c.reviewed_at ? 'Update feedback' : 'Send feedback'}</button>
+      <button class="btn primary" type="submit">${changedAfter(c) ? 'Save as reviewed' : c.reviewed_at ? 'Update feedback' : 'Send feedback'}</button>
     </form>
   </div>`, {
     view(el) { view = el.value; drawPair(); }, since(el) { since = el.value; drawPair(); },
     draft: () => draftInto(document.querySelector('[name=reply]'), 'feedback', { checkin: id }),
     async reply(f) {
       const text = formData(f).reply.trim();
-      await q(sb.from('checkins').update({ coach_reply: text, reviewed_at: new Date().toISOString() }).eq('id', id));
-      if (!c.reviewed_at) await sb.from('messages').insert({ client_id: c.client_id, sender_id: meId(), body: 'I reviewed your check-in: ' + text });
-      toast('Feedback sent'); go('#/coach');
+      // Only the version on this screen counts as reviewed: a change made meanwhile must not slip by.
+      const same = sb.from('checkins').update({ coach_reply: text, reviewed_at: new Date().toISOString() }).eq('id', id);
+      const done = await q((c.edited_at ? same.eq('edited_at', c.edited_at) : same.is('edited_at', null)).select('id'));
+      if (!done.length) return toast(`${(c.profiles?.full_name || 'The client').split(' ')[0]} just changed this check-in. Copy your text, then open it again.`);
+      const news = text !== (c.coach_reply || '').trim(); // nothing to tell when only the change was looked at
+      const told = news ? await sb.from('messages').insert({ client_id: c.client_id, sender_id: meId(), body: (c.reviewed_at ? 'I updated my feedback on your check-in: ' : 'I reviewed your check-in: ') + text }) : {};
+      toast(told.error ? 'Saved, but the message didn’t send' : news ? 'Feedback sent' : 'Marked as reviewed'); go('#/coach');
     },
   });
 }

@@ -1,5 +1,5 @@
 // The Plan tab: who still needs a week of workouts, "repeat last week", and the way to programs and the library.
-import { html, openPage, toast, icon, back, avatar, fmtDay, todayISO, addDays, emptyState } from './ui.js';
+import { html, openPage, toast, icon, back, avatar, dateOf, todayISO, addDays, emptyState } from './ui.js';
 import { sb, state, q, qAll, seePeople } from './state.js';
 import { weekStart, repeatWeek, nextLoad } from './insights.js';
 import { injuryNote } from './programs.js';
@@ -8,7 +8,6 @@ const chev = () => html`<span class="chev">${icon.chev()}</span>`;
 const first = (p) => (p.full_name || 'Client').split(' ')[0];
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const dayName = (iso, weekday = 'short') => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday });
-const dateOf = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const weekName = (ws) => { const d = Math.round((new Date(ws + 'T12:00:00') - new Date(weekStart() + 'T12:00:00')) / 864e5); return d === 0 ? 'this week' : d === 7 ? 'next week' : `the week of ${dateOf(ws).replace(/^\S+ /, '')}`; };
 const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 
@@ -73,7 +72,10 @@ export async function repeatPage(id, week) {
     if (day < t) day = t;
     while (taken.has(day) && day < end) day = addDays(day, 1);
     const fits = !taken.has(day); taken.add(day);
-    return { w, day, on: fits, items: [...w.workout_items].sort((a, b) => a.position - b.position).map((it) => ({ it, ...nextLoad(it, logs.filter((l) => l.item_id === it.id)) })) };
+    return { w, day, on: fits, items: [...w.workout_items].sort((a, b) => a.position - b.position).map((it) => (it.swapped_from
+      // Back to what Ania planned: the client's swap was lifted with other weights.
+      ? { it: { ...it, exercise: it.swapped_from }, load: it.load || '', why: `${who} swapped it for ${it.exercise}`, swapped: true }
+      : { it, ...nextLoad(it, logs.filter((l) => l.item_id === it.id)) })) };
   });
   const moved = plan.flatMap((x) => x.items).filter((x) => x.load !== (x.it.load || '')).length;
 
@@ -98,7 +100,7 @@ export async function repeatPage(id, week) {
       const was = btn.getAttribute('aria-pressed') === 'true'; btn.setAttribute('aria-pressed', String(!was)); btn.textContent = was ? 'Use old weights' : 'Use new weights';
       plan.forEach((x, i) => x.items.forEach((r, k) => {
         document.querySelector(`[data-load="${i}-${k}"]`).value = was ? r.load : r.it.load || '';
-        document.querySelector(`[data-why="${i}-${k}"]`).textContent = was ? r.why : 'as last time';
+        document.querySelector(`[data-why="${i}-${k}"]`).textContent = was || r.swapped ? r.why : 'as last time';
       }));
     },
     async save(f) {
@@ -113,8 +115,8 @@ export async function repeatPage(id, week) {
           await q(sb.from('workout_items').insert(go1.flatMap((g) => g.x.items.map((r, k) => ({ workout_id: g.id, position: k, exercise: r.it.exercise, sets: r.it.sets, reps: r.it.reps, load: f.querySelector(`[data-load="${g.i}-${k}"]`).value.trim() || null, rest_s: r.it.rest_s, cue: r.it.cue })))));
         } catch (e) { await sb.from('workouts').delete().in('id', go1.map((g) => g.id)); throw e; } // never leave empty workouts behind
         const by = [...go1].sort((a, b) => a.day.localeCompare(b.day)), titles = [...new Set(by.map((g) => g.x.w.title))];
-        const when = by.every((g) => g.day >= ws0 && g.day <= end) ? name : 'the coming days';
-        await sb.from('messages').insert({ client_id: id, sender_id: state.profile.id, body: go1.length === 1 ? `New workout for ${fmtDay(by[0].day).replace(/^(Today|Tomorrow)$/, (x) => x.toLowerCase())}: ${titles[0]}` : `New workouts for ${when}: ${andList(titles)}` });
+        const when = by.every((g) => g.day >= ws0 && g.day <= end) ? `the week of ${dateOf(ws0).replace(/^\S+ /, '')}` : `${dateOf(by[0].day)} to ${dateOf(by.at(-1).day)}`;
+        await sb.from('messages').insert({ client_id: id, sender_id: state.profile.id, body: go1.length === 1 ? `New workout for ${dateOf(by[0].day)}: ${titles[0]}` : `New workouts for ${when}: ${andList(titles)}` });
         toast(`${many(go1.length, 'workout')} sent to ${who}`); go('#/coach/plan');
       } catch (e) { err.textContent = e.message; btn.disabled = false; }
     },

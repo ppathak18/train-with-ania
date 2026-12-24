@@ -4,7 +4,8 @@ import { pickExercises, same } from './library.js';
 
 const blank = () => ({ exercise: '', sets: 3, reps: '10', load: '', rest_s: 90, cue: '' });
 const byPlace = (a, b) => (a.position ?? 0) - (b.position ?? 0);
-export const copyItems = (list, keepId) => [...list].sort(byPlace).map(({ id, exercise, sets, reps, load, rest_s, cue }) => ({ ...(keepId ? { id } : {}), exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
+// A copy goes back to the exercise Ania planned: its weight and tip don't fit the one a client swapped in.
+export const copyItems = (list, keepId) => [...list].sort(byPlace).map(({ id, exercise, swapped_from, sets, reps, load, rest_s, cue }) => ({ ...(keepId ? { id } : {}), exercise: (!keepId && swapped_from) || exercise, sets, reps, load: load || '', rest_s, cue: cue || '' }));
 
 // mayRemove(item) can stop a removal, for example when sets were already logged.
 export function itemsEditor(start, lib, mayRemove = () => true) {

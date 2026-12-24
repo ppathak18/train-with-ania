@@ -35,6 +35,7 @@ create table public.profiles (
   consent_ai_at timestamptz,
   consent_version text,
   avatar_path text,
+  health_changed_at timestamptz, -- the client changed their injuries and Ania hasn't confirmed she has seen it
   created_at timestamptz not null default now()
 );
 
@@ -213,6 +214,9 @@ begin
     new.role := old.role;
     new.status := old.status;
     new.email := old.email;
+    -- Ania must see a changed injury. Only she can take the mark away.
+    new.health_changed_at := case when old.onboarded_at is not null and coalesce(trim(new.injuries), '') <> coalesce(trim(old.injuries), '')
+      then now() else old.health_changed_at end;
   end if;
   if auth.uid() <> old.id then
     new.consent_health_at := old.consent_health_at;
@@ -263,6 +267,9 @@ begin
       new.edited_at := case when (new.weight_kg, new.waist_cm, new.hips_cm, new.chest_cm, new.energy, new.sleep, new.hunger, new.adherence, new.notes)
         is distinct from (old.weight_kg, old.waist_cm, old.hips_cm, old.chest_cm, old.energy, old.sleep, old.hunger, old.adherence, old.notes) then now() else old.edited_at end;
     end if;
+  elsif auth.uid() is not null and tg_op = 'UPDATE' then
+    -- The same clock as edited_at, so a change made after Ania's review always comes back to her.
+    if new.reviewed_at is distinct from old.reviewed_at and new.reviewed_at is not null then new.reviewed_at := now(); end if;
   end if;
   return new;
 end $$;
@@ -574,6 +581,9 @@ begin
   elsif new.body like 'I changed your workout for %' then
     x := regexp_match(new.body, '^I changed your workout for ([^:]+): (.+)$');
     t := coalesce(left(x[2], 80) || ' has changed', 'Workout changed'); b := who || ' updated it. Have a look before you start';
+  elsif new.body like 'I removed your workout for %' then t := 'A workout was removed'; b := who || ' changed your plan'; u := '#/me/chat';
+  elsif new.body like 'I stopped your program: %' then t := 'Your program was stopped'; b := who || ' changed your plan'; u := '#/me/chat';
+  elsif new.body like 'I updated my feedback on your check-in: %' then t := who || ' updated the feedback on your check-in'; b := 'See what ' || who || ' wrote'; u := '#/me/progress';
   elsif new.body like 'Your new program is ready: %' then t := 'Your new program is ready'; b := who || ' has planned your next weeks';
   elsif new.body like 'I reviewed your check-in: %' then t := who || ' read your check-in'; b := 'See what ' || who || ' wrote';
   elsif new.body like 'Your daily habits are ready: %' then t := 'Your daily habits are ready'; b := 'See what ' || who || ' picked for you';
@@ -596,6 +606,26 @@ begin
 exception when others then raise warning 'notification not sent: %', sqlerrm; return null;
 end $$;
 create trigger push_checkin after insert on public.checkins for each row execute function public.push_checkin();
+
+-- A client changed their injuries, or a check-in Ania had already reviewed. The words stay in the app, not on the lock screen.
+create or replace function public.push_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text; c uuid;
+begin
+  c := case when tg_table_name = 'profiles' then new.id else (to_jsonb(new) ->> 'client_id')::uuid end;
+  select coalesce(nullif(full_name, ''), 'A client') into who from profiles where id = c;
+  if tg_table_name = 'profiles' then
+    perform push_to(array(select id from profiles where role = 'coach'), who, 'Changed their details. Please have a look', '#/coach/client/' || c, 'details-' || c);
+  else
+    perform push_to(array(select id from profiles where role = 'coach'), who, 'Changed a check-in you reviewed', '#/coach/checkin/' || new.id, 'checkin-' || c);
+  end if;
+  return null;
+exception when others then raise warning 'notification not sent: %', sqlerrm; return null;
+end $$;
+create trigger push_change after update on public.profiles for each row
+  when (new.health_changed_at is not null and new.health_changed_at is distinct from old.health_changed_at) execute function public.push_change();
+create trigger push_change after update on public.checkins for each row
+  when (new.reviewed_at is not null and new.edited_at > new.reviewed_at and (old.edited_at is null or old.edited_at <= old.reviewed_at)) execute function public.push_change();
 
 -- Runs every hour. At 8 in the morning where the client is: today's workout, and a check-in that is 7, 10 or 14 days old.
 create or replace function public.send_reminders() returns int
@@ -627,7 +657,7 @@ begin
   return n;
 end $$;
 
-revoke all on function public.push_to(uuid[], text, text, text, text), public.send_reminders(), public.push_message(), public.push_checkin() from public, anon, authenticated;
+revoke all on function public.push_to(uuid[], text, text, text, text), public.send_reminders(), public.push_message(), public.push_checkin(), public.push_change() from public, anon, authenticated;
 revoke all on function public.save_push(text, text, text, text), public.remove_push(text), public.test_push() from public, anon;
 grant execute on function public.save_push(text, text, text, text), public.remove_push(text), public.test_push() to authenticated;
 select cron.schedule('reminders', '5 * * * *', 'select public.send_reminders()');
