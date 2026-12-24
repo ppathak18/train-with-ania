@@ -86,6 +86,16 @@ export async function photoUrl(path, box = 'checkins') {
   return u;
 }
 
+// Many links in one request. Returns { path: link }; a photo that can't be opened is left out.
+export async function photoUrls(paths, box) {
+  const need = [...new Set(paths)].filter((p) => p && !cached(p));
+  if (need.length) {
+    const { data } = await sb.storage.from(box).createSignedUrls(need, 3600);
+    for (const d of data || []) if (d.signedUrl) urlCache.set(d.path, { u: d.signedUrl, at: Date.now() });
+  }
+  return Object.fromEntries(paths.map((p) => [p, cached(p)]).filter(([, u]) => u));
+}
+
 // Deletes every file a person has in one photo box.
 export async function emptyFolder(name, id) {
   const box = sb.storage.from(name);

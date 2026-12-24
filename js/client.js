@@ -10,7 +10,7 @@ import { shareWin } from './share.js';
 import { weeksText, liftedText, weightText } from './words.js';
 import { chatView } from './chat.js';
 import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
-import { loadData, computeClient, clientInsights, weekStart, beats, setText } from './insights.js';
+import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote } from './insights.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
@@ -34,7 +34,7 @@ export async function route(parts) {
   if (parts[0] === 'checkin') return checkin(parts[1]);
   if (parts[0] === 'food') return parts[1] === 'details' ? foodDetailsPage() : myFood(tabBar(tabs(0), 'food'), parts[1]);
   if (parts[0] === 'progress') return progress();
-  if (parts[0] === 'chat') return chatView({ clientId: me().id, title: coachName(), subtitle: 'Your coach', backHref: '#/me' });
+  if (parts[0] === 'chat') return chatView({ clientId: me().id, title: coachName(), subtitle: 'Your coach', backHref: '#/me', face: state.coach?.id });
   go('#/me');
 }
 
@@ -49,7 +49,7 @@ async function today() {
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(5)),
-    q(sb.from('messages').select('body, created_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(1)),
+    q(sb.from('messages').select('body, created_at, read_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(8)),
     unreadCount(),
     clientPrograms(p.id),
     foodToday(),
@@ -60,6 +60,10 @@ async function today() {
   const ins = clientInsights(s);
   const next = upcoming[0];
   const lastReply = data.checkins.find((c) => c.coach_reply);
+  // Ania's own words come before messages the app wrote for her. Feedback already shown below isn't repeated.
+  const news = lastMsg.filter((m) => !lastReply || m.body !== 'I reviewed your check-in: ' + lastReply.coach_reply);
+  const fresh = news.filter((m) => !m.read_at), own = fresh.filter((m) => !autoNote(m.body));
+  const say = [...own, ...fresh.filter((m) => !own.includes(m))].slice(0, 2);
   const first = (p.full_name || '').split(' ')[0];
   const ws0 = weekStart();
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -84,6 +88,9 @@ async function today() {
       ${next.workout_items.length ? html`<div class="exnames">${next.workout_items.map((i) => i.exercise).join(', ')}</div>` : ''}
       <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}${data.logs.some((l) => l.workout_id === next.id) ? 'Continue' : 'Start'} workout</span>
     </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`);
+  const lines = say.length ? say : news.filter((m) => !autoNote(m.body)).slice(0, 1);
+  const fromCoach = lines.length ? html`<div><h2 class="sh">Latest from ${coachName()}${fresh.length ? ` · ${fresh.length} new` : ''}</h2>
+      <a href="#/me/chat" class="card row said-row">${avatar(coachName(), state.coach?.id, 40)}<div class="grow">${lines.map((m) => html`<div class="oneline"><div class="t">${m.body}</div><div class="s">${fmtDay(m.created_at)} · ${fmtTime(m.created_at)}</div></div>`)}</div>${chev()}</a></div>` : '';
   // A workout due today comes first, so Start shows without scrolling.
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
@@ -92,6 +99,8 @@ async function today() {
     </div>
 
     ${next && next.scheduled_on <= todayISO() ? [nextCard, weekCard] : [weekCard, nextCard]}
+
+    ${own.length ? fromCoach : ''}
 
     ${food.view}
 
@@ -105,12 +114,11 @@ async function today() {
 
     ${next?.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<div class="grow"><div class="xs" style="font-weight:500">${coachName()}’s note</div><div class="t" style="font-size:15px;line-height:21px">${next.note}</div></div></div>` : ''}
 
-    ${ins.length ? html`<div><h2 class="sh">For you</h2>${insightRows(ins.slice(0, 4))}</div>` : ''}
+    ${ins.length ? html`<div><h2 class="sh">For you</h2>${insightRows(ins.slice(0, 4), { tap: true })}</div>` : ''}
 
     ${lastReply ? html`<div><h2 class="sh">${coachName()} on your check-in</h2><div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<p class="t grow" style="margin:0;font-size:15px;line-height:21px;white-space:pre-wrap">${lastReply.coach_reply}</p></div></div>` : ''}
 
-    ${lastMsg[0] ? html`<div><h2 class="sh">Latest from ${coachName()}${unread ? ` · ${unread} new` : ''}</h2>
-      <a href="#/me/chat" class="card row"><div class="grow"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lastMsg[0].body}</div><div class="s">${fmtDay(lastMsg[0].created_at)} · ${fmtTime(lastMsg[0].created_at)}</div></div>${chev()}</a></div>` : ''}
+    ${own.length ? '' : fromCoach}
 
     ${upcoming.length > 1 ? html`<div><h2 class="sh">Coming up</h2><div class="card">${upcoming.slice(1).map((w) => html`
       <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}

@@ -1,9 +1,10 @@
 import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
 import { sb, state, q } from './state.js';
 import { draftInto } from './ai.js';
+import { autoNote } from './insights.js';
 
 // One chat thread per client. Used by both the client and Ania.
-export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '', ai = false }) {
+export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '', ai = false, face = clientId }) {
   const { mount } = openPage();
   const meId = state.profile.id;
   const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
@@ -13,12 +14,19 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
   const bubble = (m, prev, fresh = false) => {
     const day = fmtDay(m.created_at);
     const gap = !prev || fmtDay(prev.created_at) !== day || new Date(m.created_at) - new Date(prev.created_at) > 3600000;
-    return html`${gap ? html`<div class="when">${day} · ${fmtTime(m.created_at)}</div>` : ''}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
+    const when = gap ? html`<div class="when">${day} · ${fmtTime(m.created_at)}</div>` : '';
+    // What the app wrote for Ania (a new workout, a reviewed check-in) is a small card, so her own words stand out.
+    const note = m.sender_id !== clientId && autoNote(m.body), side = m.sender_id === meId ? 'me' : 'them';
+    if (note) {
+      const inner = html`<span class="ic-wrap">${icon[note.icon]({ size: 20 })}</span><span class="grow"><span class="xs">${note.title}</span>${note.text ? html`<span class="autotext">${note.text}</span>` : ''}</span>`;
+      return meId === clientId ? html`${when}<a class="msg auto ${side} ${fresh ? 'new' : ''}" href="${note.href}">${inner}</a>` : html`${when}<div class="msg auto ${side} ${fresh ? 'new' : ''}">${inner}</div>`;
+    }
+    return html`${when}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
   };
 
   mount(html`<div id="chat-top" style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(0,5,4,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)">
       <a href="${backHref}" aria-label="Back" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-12px;color:var(--ink)">${icon.back()}</a>
-      ${avatar(title, clientId, 40)}
+      ${avatar(title, face, 40)}
       <div class="grow"><h1 style="font-size:20px;line-height:24px">${title}</h1>${subtitle ? html`<div class="xs">${subtitle}</div>` : ''}</div>
     </div>
     <div class="chat" id="thread" role="log">

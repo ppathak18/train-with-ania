@@ -32,7 +32,7 @@ export function strengthCard(list, own) {
   const rows = [...list].sort((a, b) => b.level - a.level || b.gain - a.gain);
   return html`<div><div class="habithead"><h2 class="sh">Strength levels</h2>${own && rows[0].level > 1 ? html`<button class="chip" type="button" data-act="sharelift">${icon.share({ size: 16 })}&nbsp;Share</button>` : ''}</div>
     <div class="card">${rows.map((l) => html`<div class="row lift"><div class="grow"><div class="lifttop"><span class="t">${l.exercise}</span><span class="pill ${l.level > 1 ? 'ok' : 'acc'}">Level ${l.level}</span></div>
-      <div class="s">Best ${l.top}${l.gain ? ` · ${l.gain}% stronger than at the start` : l.sessions > 1 ? '' : ' · the starting point'}</div>
+      <div class="s">Best ${l.top}${l.gain ? ` · ${l.gain}% stronger` : l.sessions > 1 ? '' : ' · the starting point'}</div>
       <div class="band" role="img" aria-label="${Math.round(l.toNext * 100)}% of the way to the next level"><span style="width:${Math.round(l.toNext * 100)}%;background:var(--green)"></span></div>
       ${l.next ? html`<div class="xs">Next level: ${l.next}</div>` : html`<div class="xs">Top level reached</div>`}</div></div>`)}</div>
     <p class="xs" style="margin:8px 4px 0">${own ? 'Compared only with your own first session. Add weight when your technique is steady and Ania’s plan says so.' : 'Compared only with their own first session.'}</p></div>`;

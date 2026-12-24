@@ -245,9 +245,12 @@ export function lineChart(points, { unit = '', label = 'Chart' } = {}) {
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(' ');
   const last = points[points.length - 1];
   const alt = `${label}: ` + points.map((p) => `${p.label} ${p.y}${unit}`).join(', ');
+  const gid = 'fill' + Math.random().toString(36).slice(2, 8);
   return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}" preserveAspectRatio="none">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5DCE40" stop-opacity=".34"/><stop offset="1" stop-color="#5DCE40" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L${x(points.length - 1).toFixed(1)},${H} L${P},${H} Z" fill="url(#${gid})"/>
     <path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(last.y)}" r="6" fill="#5DCE40"/></svg>`);
+    <circle cx="${x(points.length - 1)}" cy="${y(last.y)}" r="6" fill="#5DCE40"/></svg><div class="chartdays xs" aria-hidden="true"><span>${esc(points[0].label)}</span><span>${esc(last.label)}</span></div>`);
 }
 
 // ── photos: shrink before upload ──
@@ -293,7 +296,9 @@ export function bars(values, { labels = [], label = 'Chart', height = 96, unit =
 }
 
 const toneStyle = { risk: ['#fff', '#09090A'], win: ['var(--green-soft)', 'var(--green-text)'], plan: ['rgba(255,255,255,.12)', '#fff'] };
-export function insightRows(list, { showWho = false } = {}) {
+export function insightRows(list, { showWho = false, tap = false } = {}) {
+  // tap: the whole row opens the page, which leaves the full width for the words.
+  if (tap) return html`<div class="card">${list.map((i) => { const inner = html`<span class="av i3d ${i.tone}">${icon3d(i.icon, 24)}</span><div class="grow"><div class="t" style="font-weight:500">${i.title}</div><div class="s">${i.detail}</div></div>`; return i.action ? html`<a class="row ins" href="${i.action.href}">${inner}<span class="chev">${icon.chev()}</span></a>` : html`<div class="row ins">${inner}</div>`; })}</div>`;
   return html`<div class="card">${list.map((i) => html`
     <div class="row ins" style="align-items:center;min-height:64px">
       ${showWho && i.who ? avatar(i.who.full_name, i.who.id, 40) : html`<span class="av i3d">${icon3d(i.icon, 24)}</span>`}

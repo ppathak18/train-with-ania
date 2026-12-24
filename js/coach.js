@@ -1,6 +1,6 @@
 import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit } from './ui.js';
 import { loadData, computeClient, coachInsights, bandOf, weekStart } from './insights.js';
-import { sb, state, go, q, photoUrl, seePeople } from './state.js';
+import { sb, state, go, q, photoUrl, photoUrls, seePeople } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
 import { signout } from './main.js';
@@ -81,7 +81,7 @@ async function today() {
   const on = new Set(active.map((s) => s.p.id)); // paused clients don't count here
   const ws0 = weekStart(t);
   const doneThis = data.workouts.filter((w) => w.completed_at && dayOf(w.completed_at) >= ws0).length;
-  const doneLast = data.workouts.filter((w) => w.completed_at && dayOf(w.completed_at) >= addDays(ws0, -7) && dayOf(w.completed_at) <= addDays(todayISO(), -7)).length; // up to the same day, so a Monday isn't compared with a whole week
+  const doneLast = data.workouts.filter((w) => w.completed_at && dayOf(w.completed_at) >= addDays(ws0, -7) && w.completed_at <= new Date(Date.now() - 7 * 864e5).toISOString()).length; // up to this same moment last week, so a Monday morning isn't compared with a whole Monday
   const plannedThis = data.workouts.filter((w) => on.has(w.client_id) && w.scheduled_on >= ws0 && w.scheduled_on <= addDays(ws0, 6)).length;
   const delta = doneThis - doneLast;
   const todays = data.workouts.filter((w) => w.scheduled_on === t && (w.completed_at || on.has(w.client_id)));
@@ -89,7 +89,10 @@ async function today() {
   const name = Object.fromEntries(data.people.map((p) => [p.id, p]));
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  let showAll = false;
+  let showAll = false, plates = [];
+  // Everyone at a glance: who needs her comes first, and the ring says how they are doing.
+  const tone = { 'At risk': 'risk', Watch: 'watch', 'On track': 'on' }, order = ['risk', 'watch', 'on', ''];
+  const faces = active.map((s) => ({ p: s.p, label: bandOf(s).label, tone: tone[bandOf(s).label] || '' })).sort((a, b) => order.indexOf(a.tone) - order.indexOf(b.tone));
 
   const draw = (keep = false) => mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
@@ -107,6 +110,7 @@ async function today() {
           <span style="width:${(band.on / banded) * 100}%;background:#5DCE40"></span><span style="width:${(band.watch / banded) * 100}%;background:#F5C65B"></span><span style="width:${(band.risk / banded) * 100}%;background:#FF8A8A"></span></div>
         <div class="legend" style="color:#fff"><span><i style="background:#5DCE40"></i>${band.on} on track</span><span><i style="background:#F5C65B"></i>${band.watch} watch</span><span><i style="background:#FF8A8A"></i>${band.risk} at risk</span></div>
       </div>` : ''}
+      ${faces.length ? html`<div class="faces">${faces.slice(0, 20).map((f) => html`<a href="#/coach/client/${f.p.id}" aria-label="${f.p.full_name || 'Client'}, ${f.label}"><span class="face ${f.tone}">${avatar(f.p.full_name, f.p.id, 44)}</span><span>${(f.p.full_name || 'Client').split(' ')[0]}</span></a>`)}</div>` : ''}
     </section>
 
     <div class="kpis">
@@ -121,6 +125,8 @@ async function today() {
       : emptyState('check', 'All caught up', 'Nothing needs you right now. Nice.')}
     </div>
 
+    ${plates.length ? html`<div><h2 class="sh">On their plates</h2><div class="plates">${plates.map((l) => html`<a class="plateshot" href="#/coach/client/${l.client_id}/food"><img src="${l.url}" alt="${l.name}"><span><b>${(name[l.client_id]?.full_name || 'Client').split(' ')[0]}</b>${fmtDay(l.day)}</span></a>`)}</div></div>` : ''}
+
     ${pushAsk()}
 
     <div><h2 class="sh">Training today · ${todays.length}</h2>
@@ -132,6 +138,16 @@ async function today() {
   </div>${bar('today')}`, { ...askHandlers, more() { showAll = !showAll; draw(true); document.querySelector('[data-act=more]')?.focus({ preventScroll: true }); } }, { keep });
     fillAsk();
   draw();
+  // Food photos from today and yesterday. They come in after the page, so it never waits for them.
+  const here = thisVisit();
+  (async () => {
+    const rows = (await q(sb.from('meal_logs').select('client_id, name, day, photo_path, created_at').not('photo_path', 'is', null).gte('day', addDays(t, -1)).order('created_at', { ascending: false }).limit(12))).filter((l) => on.has(l.client_id));
+    if (!rows.length) return;
+    const urls = await photoUrls(rows.map((l) => l.photo_path), 'meals');
+    here();
+    plates = rows.filter((l) => urls[l.photo_path]).map((l) => ({ ...l, url: urls[l.photo_path] }));
+    if (plates.length) draw(true);
+  })().catch(() => {});
 }
 
 const scoreRing = (s, size = 44) => {

@@ -37,6 +37,14 @@ const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_a
 
 // Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
 const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
+// The same messages as a title, the rest of the text, an icon and the page they are about. Null for a normal message.
+const NOTE_KINDS = [[/^(New workout|I changed your workout)/, 'dumbbell', '#/me/workouts'], [/^Your new program/, 'today', '#/me'], [/^I reviewed/, 'clip', '#/me/progress'], [/daily habits/, 'check', '#/me'], [/^(Your nutrition|About your meal)/, 'bowl', '#/me/food']];
+export function autoNote(body) {
+  if (!AUTO_COACH.test(body)) return null;
+  const [, icon, href] = NOTE_KINDS.find(([re]) => re.test(body));
+  const cut = /^Your nutrition/.test(body) ? body.indexOf('. ') : body.indexOf(': ');
+  return cut < 0 ? { title: body, text: '', icon, href } : { title: body.slice(0, cut), text: body.slice(cut + 2), icon, href };
+}
 const AUTO_CLIENT = /^Finished .+! \d+ sets/;
 // Sent by the food details page; "Do these next" already asks Ania to look at them.
 const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;

@@ -1,6 +1,6 @@
 // Nutrition. Ania: targets, meals and comments. Clients: their food details, today's meals and photos.
 import { html, raw, openPage, refresh, toast, formData, num, icon, back, avatar, fmtDay, todayISO, addDays, dayOf, shrinkImage, emptyState, mark } from './ui.js';
-import { sb, state, go, q, photoUrl, emptyFolder } from './state.js';
+import { sb, state, go, q, photoUrl, photoUrls, emptyFolder } from './state.js';
 import { aiOn, askAi, spark } from './ai.js';
 import { foodText } from './words.js';
 import { foodPhoto } from './foodphoto.js';
@@ -87,8 +87,8 @@ export async function myFood(bar, day) {
   }
   const all = await q(sb.from('meal_logs').select('*').eq('client_id', me().id).gte('day', days[6]).order('created_at'));
   const urls = {};
-  const load = async (list) => { await Promise.all(list.filter((l) => l.photo_path).map(async (l) => { urls[l.photo_path] = await photoUrl(l.photo_path, 'meals'); })); };
-  await load(all.filter((l) => l.day === day));
+  const load = async (list) => { Object.assign(urls, await photoUrls(list.map((l) => l.photo_path).filter(Boolean), 'meals').catch(() => ({}))); };
+  await load(all);
 
   const logsOf = (d) => all.filter((l) => l.day === d);
   const planned = () => { const logs = logsOf(day); return (plan?.meals || []).map((m) => ({ m, log: logs.find((l) => l.meal_id === m.id) })); };
@@ -98,6 +98,12 @@ export async function myFood(bar, day) {
   const photo = (l) => (l?.photo_path ? html`<div class="mealpic" data-key="photo">${urls[l.photo_path] ? html`<img src="${urls[l.photo_path]}" alt="Your photo of ${l.name}">` : html`<span class="xs">Photo can’t load</span>`}</div>` : '');
   const said = (l) => (l?.coach_comment ? html`<div class="said" data-key="said">${avatar(coachName(), state.coach?.id, 28)}<p class="grow">${l.coach_comment}</p></div>` : '');
   const photoBtns = (l, attr, name) => html`<div class="picbtns" data-key="buttons"><label class="chip">${l?.photo_path ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-change="photo" ${attr} aria-label="${l?.photo_path ? 'Change' : 'Add'} photo of ${name}"></label>${l?.photo_path ? html`<button class="chip" data-act="nophoto" data-id="${l.id}" aria-label="Remove photo of ${name}">Remove photo</button>` : ''}${canGuess && l && !l.meal_id && (l.kcal == null || l.estimated) ? html`<button class="chip" data-act="guess" data-id="${l.id}" aria-label="Estimate calories in ${name}">${spark(l.estimated ? 'Estimate again' : 'Estimate calories')}</button>` : ''}</div>`;
+
+  // The week in photos, newest first. A tap opens that day.
+  const plates = () => {
+    const list = all.filter((l) => urls[l.photo_path]).reverse(); if (list.length < 2) return '';
+    return html`<div data-key="plates"><h2 class="sh">Your week in food</h2><div class="plates">${list.map((l) => html`<button type="button" class="plateshot" data-act="day" data-d="${l.day}" aria-label="${l.name}, ${fmtDay(l.day)}"><img src="${urls[l.photo_path]}" alt="" loading="lazy"><span><b>${l.name}</b>${fmtDay(l.day)}</span></button>`)}</div></div>`;
+  };
 
   const snap = () => html`<div data-key="snap">${snapButton(details, plan)}<p class="xs" style="margin:8px 4px 0">${photoReady(details, plan) ? 'See the calories, protein, carbs and fat, then change them if needed.' : stepsLeft(details, plan)}</p></div>`;
 
@@ -120,6 +126,7 @@ export async function myFood(bar, day) {
         <div class="meal" data-key="${l.id}"><div class="mealtop"><div class="grow"><div class="t" style="font-weight:500;overflow-wrap:anywhere">${l.name}</div>${nums(l) ? html`<div class="xs">${nums(l)}</div>` : ''}</div>
           <button class="tick" data-act="drop" data-id="${l.id}" aria-label="Remove ${l.name}" style="color:var(--muted)">${icon.trash({ size: 20 })}</button></div>
           ${l.detail ? html`<p class="mealtext swap">${l.detail}</p>` : ''}${photo(l)}${said(l)}${photoBtns(l, html`data-id="${l.id}"`, l.name)}</div>`)}</div></div>` : ''}
+      ${plates()}
       <form data-form="extra"><h2 class="sh">${rows.length ? 'Something else?' : 'What did you eat?'}</h2><div class="card pad" style="display:flex;flex-direction:column;gap:10px">
         <input class="in" name="name" maxlength="200" placeholder="e.g. Cappuccino and a banana" aria-label="What did you eat?" required>
         <button class="btn ghost" type="submit">Add to ${day === t ? 'today' : dateOf(day)}</button></div></form>
@@ -161,7 +168,7 @@ export async function myFood(bar, day) {
     });
   };
   const handlers = {
-    async day(el) { day = el.dataset.d; await load(logsOf(day)); redraw(`[data-d="${day}"]`); },
+    async day(el) { day = el.dataset.d; await load(logsOf(day)); const jump = el.matches('.plateshot'); redraw(`.weeks [data-d="${day}"]`); if (jump) scrollTo(0, 0); },
     async tick(el) {
       const m = mealOf(el), on = day, log = logsOf(on).find((l) => l.meal_id === m.id), was = el.getAttribute('aria-pressed');
       el.disabled = true; el.setAttribute('aria-pressed', String(!log));
@@ -298,7 +305,7 @@ export async function foodCard(p) {
 }
 
 const detailCard = (d, diet) => html`<div class="card">
-  ${[['Can’t eat', d.allergies, !isNone(d.allergies)], ['Health', d.conditions, !isNone(d.conditions)], ['Dislikes', d.dislikes], ['Eats', diet]].filter(([, v]) => v).map(([k, v, alert]) => html`
+  ${[['Can’t eat', d.allergies, !isNone(d.allergies)], ['Health', d.conditions, !isNone(d.conditions)], ['Dislikes', d.dislikes], ['Eats', diet]].filter(([, v]) => v).map(([k, v, alert]) => [k, /^none$/i.test(v.trim()) ? 'None' : v, alert]).map(([k, v, alert]) => html`
     <div class="row"><div class="s" style="width:84px;flex:none">${k}</div><div class="grow t" style="font-size:15px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;${alert ? 'color:#FFA9A9;font-weight:500' : ''}">${v}</div></div>`)}</div>
   ${isNone(d.conditions) ? '' : html`<p class="note" style="margin:0">There is a health note. If it affects food, ask for advice from their doctor or a dietitian before changing what they eat.</p>`}`;
 

@@ -12,7 +12,7 @@ export function itemsEditor(start, lib, mayRemove = () => true) {
   const inLib = (name) => { const x = lib.find((e) => same(e.name, name)); return !x ? '' : x.video_url ? 'From your library, with video' : 'From your library, no video yet'; };
   const row = (it, i) => html`<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;gap:10px;align-items:center"><span class="av" style="width:28px;height:28px;font-size:13px">${i + 1}</span>
-      <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise ${i + 1} name" list="lib" data-change="named" autocomplete="off" required>
+      <input class="in grow" data-i="${i}" data-k="exercise" value="${it.exercise}" placeholder="Exercise name" aria-label="Exercise ${i + 1} name" list="lib" data-change="named" autocomplete="off" required>
       <button type="button" class="tick" data-act="remove" data-i="${i}" aria-label="Remove exercise ${i + 1}" style="color:var(--muted)">${icon.trash({ size: 20 })}</button></div>
     <div class="xs inlib" id="lib-${i}">${inLib(it.exercise)}</div>
     <div class="plan4">
