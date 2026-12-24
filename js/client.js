@@ -1,8 +1,13 @@
-import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark } from './ui.js';
+import { html, raw, mount, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, daysAgo, todayISO, addDays, dayOf, longDate, lineChart, shrinkImage, onLeave, ring, bars, insightRows, confetti, kg, emptyState, icon3d, mark, countUp } from './ui.js';
 import { sb, state, go, q, photoUrl } from './state.js';
 import { clientPrograms, programLine, myProgram } from './programs.js';
 import { pushAsk, fillAsk, askHandlers } from './push.js';
-import { howButton, showHow } from './library.js';
+import { howButton, showHow, swapSheet, loadLibrary } from './library.js';
+import { habitsToday } from './habits.js';
+import { put, waiting, onBox, settle, withWaiting, orKept, keptWorkout, keptWorkouts, keepWorkout } from './offline.js';
+import { doneWorkouts, streakOf, lifts, levelledUp, strengthCard, nearly, nearCard, WORKOUTS } from './levels.js';
+import { shareWin } from './share.js';
+import { weeksText, liftedText, weightText } from './words.js';
 import { chatView } from './chat.js';
 import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
 import { loadData, computeClient, clientInsights, weekStart, beats, setText } from './insights.js';
@@ -39,7 +44,8 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 async function today() {
   const { mount } = openPage();
   const p = me();
-  const [data, upcoming, lastMsg, unread, programs, food] = await Promise.all([
+  if (waiting().length) await settle(3000);
+  const [data, upcoming, lastMsg, unread, programs, food, done] = await Promise.all([
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(5)),
@@ -47,8 +53,10 @@ async function today() {
     unreadCount(),
     clientPrograms(p.id),
     foodToday(),
+    doneWorkouts(p.id),
   ]);
-  const s = computeClient(p, data);
+  const s = computeClient(p, data), run = streakOf(done);
+  s.streak = run.n;
   const ins = clientInsights(s);
   const next = upcoming[0];
   const lastReply = data.checkins.find((c) => c.coach_reply);
@@ -59,6 +67,7 @@ async function today() {
     return { l: at.toLocaleDateString(undefined, { weekday: 'narrow' }), name: at.toLocaleDateString(undefined, { weekday: 'long' }), now: iso === todayISO(),
       done: data.workouts.some((w) => w.completed_at && dayOf(w.completed_at) === iso), plan: data.workouts.some((w) => !w.completed_at && w.scheduled_on === iso) };
   });
+  const habits = habitsToday(data.habits, data.ticks);
   const mins = next ? Math.max(15, Math.round(next.workout_items.reduce((a, i) => a + i.sets, 0) * 2.5)) : 0;
   const weekLine = s.weekPlanned ? (s.weekDone >= s.weekPlanned ? 'Week complete. Brilliant.' : `${s.weekPlanned - s.weekDone} to go this week`) : 'Ania will plan your week soon';
 
@@ -68,17 +77,13 @@ async function today() {
       <a href="#/me/profile" aria-label="Your details and sign out" style="margin-bottom:2px">${avatar(p.full_name, p.id, 44)}</a>
     </div>
 
-    <section class="hero" aria-label="This week">
+    <section class="hero hero-week ${s.weekPlanned && s.weekDone >= s.weekPlanned ? 'full' : ''}" aria-label="This week">
       <div class="lab">This week</div>
       <div class="score" style="margin-top:14px"><span class="num" role="img" aria-label="${s.weekDone} of ${s.weekPlanned} workouts done">${s.weekDone}<small>/${s.weekPlanned || 0}</small></span>
-        <div class="big grow" style="font-size:22px">${weekLine}</div></div>
+        <div class="big grow">${weekLine}</div></div>
       <div class="week">${days.map((d) => html`<span class="${d.done ? 'done' : d.plan ? 'plan' : ''} ${d.now ? 'now' : ''}"><i>${d.done ? icon.check() : ''}</i><b aria-hidden="true">${d.l}</b><em class="sr">${d.name}${d.done ? ', trained' : d.plan ? ', workout planned' : ', rest'}</em></span>`)}</div>
       <div class="dim">${s.streak ? `${s.streak}-week streak` : 'Finish one workout to start a streak'}${s.volNow ? ` · ${kg(s.volNow)} lifted` : ''}</div>
     </section>
-
-    ${pushAsk()}
-
-    ${programs[0] ? html`<a href="#/me/program/${programs[0].id}" class="card row"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
 
     ${next ? html`<a href="#/me/workout/${next.id}" class="hero hero-photo" style="display:flex;flex-direction:column;gap:12px;text-decoration:none">
       <div class="lab">${next.scheduled_on < todayISO() ? 'Catch up · ' + fmtDay(next.scheduled_on) : 'Next workout · ' + fmtDay(next.scheduled_on)}</div>
@@ -86,6 +91,14 @@ async function today() {
       ${next.workout_items.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${next.workout_items.slice(0, 5).map((i) => html`<span style="font-size:14px;font-weight:500;color:#fff;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 11px">${i.exercise}</span>`)}</div>` : ''}
       <span class="btn primary" style="margin-top:4px">${raw('<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>')}Start workout</span>
     </a>` : emptyState('dumbbell', 'No workout planned yet', `${coachName()} will add your next one. You’ll get a message.`)}
+
+    ${nearCard(nearly(done, run))}
+
+    ${pushAsk()}
+
+    ${programs[0] ? html`<a href="#/me/program/${programs[0].id}" class="card row"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
+
+    ${habits.view}
 
     ${food}
 
@@ -101,8 +114,22 @@ async function today() {
     ${upcoming.length > 1 ? html`<div><h2 class="sh">Coming up</h2><div class="card">${upcoming.slice(1).map((w) => html`
       <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
     <a class="link" href="#/me/workouts" style="align-self:center">All workouts</a>
-  </div>${tabBar(tabs(unread), 'today')}`, askHandlers);
+  </div>${tabBar(tabs(unread), 'today')}`, { ...askHandlers, ...habits.handlers });
   fillAsk();
+  const stop = habits.start(); if (stop) onLeave(stop);
+  if (next) loadWorkout(next.id).then(keepWorkout).catch(() => {}); // so it opens in a gym without signal
+}
+
+// Shown when a page can't load because there is no signal.
+export function offlinePage() {
+  const ws = keptWorkouts(), n = waiting().length;
+  mount(html`<div class="page" data-offline>
+    <div style="padding:0 4px"><div class="kicker">${longDate()}</div><h1>No signal</h1></div>
+    <p class="s" style="margin:0;padding:0 4px">${ws.length ? 'You can still train. Your sets are saved on this phone and sent when the signal is back.' : 'This page needs a connection. Your next workout is kept on this phone once you’ve opened Today with signal.'}</p>
+    ${ws.length ? html`<div><h2 class="sh">On this phone</h2><div class="card">${ws.map(({ w }) => html`<a class="row" href="#/me/workout/${w.id}"><span class="ic-wrap">${icon.dumbbell()}</span><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
+    ${n ? html`<p class="s" style="margin:0;padding:0 4px">${n} tick${n > 1 ? 's' : ''} waiting to be sent.</p>` : ''}
+    <button class="btn ghost" data-act="again">Try again</button>
+  </div>${tabBar(tabs(0), '')}`, { again() { if (state.offline) state.profile = null; go(location.hash || '#/me'); } });
 }
 
 async function allWorkouts() {
@@ -117,11 +144,11 @@ async function allWorkouts() {
 
 // ── Workout logger ──
 const firstNum = (s) => { const m = String(s ?? '').match(/[\d.,]+/); return m ? m[0].replace(',', '.') : ''; };
-async function workout(id) {
-  const { mount, go } = openPage();
+// Everything the workout page needs, in one piece that can also be kept on the phone.
+async function loadWorkout(id) {
   const w = await q(sb.from('workouts').select('*, workout_items(*, exercises(name, how, video_url))').eq('id', id).single());
-  const items = w.workout_items.sort((a, b) => a.position - b.position);
-  const names = [...new Set(items.map((i) => i.exercise))];
+  w.workout_items.sort((a, b) => a.position - b.position);
+  const names = [...new Set(w.workout_items.map((i) => i.exercise))];
   const [logs, prev] = await Promise.all([
     q(sb.from('set_logs').select('*').eq('workout_id', id)),
     names.length ? q(sb.from('set_logs').select('kg, reps, set_no, done_at, workout_id, workout_items!inner(exercise)').eq('client_id', me().id).neq('workout_id', id).in('workout_items.exercise', names).order('done_at', { ascending: false }).limit(400)) : [],
@@ -134,36 +161,68 @@ async function workout(id) {
     if (Number(r.kg) && (!bestBefore[ex] || beats(r, bestBefore[ex]))) bestBefore[ex] = r;
   }
   for (const ex in lastTime) lastTime[ex].sets.sort((a, b) => a.set_no - b.set_no);
+  return { w, logs: withWaiting(id, logs), lastTime, bestBefore };
+}
+
+// The rest clock lives outside the page, so it keeps running when an exercise is swapped or the page is opened again.
+const rest = { workout: null, endAt: 0, next: '' };
+const quiet = { get on() { try { return localStorage.getItem('restsound') === 'off'; } catch { return false; } }, set on(v) { try { v ? localStorage.setItem('restsound', 'off') : localStorage.removeItem('restsound'); } catch { /* ignore */ } } };
+let audio = null;
+// Phones only allow sound that was prepared during a tap.
+const readySound = () => { if (quiet.on) return; try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { /* no sound on this phone */ } };
+function beep() {
+  if (quiet.on || !audio) return;
+  try {
+    for (const at of [0, 0.22]) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+      o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.18);
+    }
+  } catch { /* ignore */ }
+}
+
+async function workout(id, at) {
+  const { mount, go } = openPage();
+  const data = await orKept(() => loadWorkout(id), keptWorkout(id));
+  const { w, lastTime, bestBefore } = data, logs = withWaiting(id, data.logs);
+  const ended = waiting().find((o) => o.kind === 'finish' && o.workout === id);
+  if (ended) w.completed_at ||= ended.at;
+  const items = w.workout_items;
+  const keep = () => keepWorkout({ w, logs, lastTime, bestBefore });
+  keep();
   const logged = (itemId, n) => logs.find((l) => l.item_id === itemId && l.set_no === n);
   const total = items.reduce((a, i) => a + i.sets, 0);
   const pctDone = () => (total ? Math.round((logs.length / total) * 100) : 0);
+  const drop = (item, n) => { const i = logs.findIndex((l) => l.item_id === item && l.set_no === n); if (i >= 0) logs.splice(i, 1); };
 
   let lock = null;
   navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
-  let timer = null, closer = null;
-  const saving = new Set();
-  onLeave(() => { lock?.release?.(); clearInterval(timer); clearTimeout(closer); });
+  let timer = null, closer = null, sayLater = null;
+  onLeave(() => { lock?.release?.(); clearInterval(timer); clearTimeout(closer); clearTimeout(sayLater); });
 
   mount(html`<div class="page notabs" style="padding-top:0">
     <div class="progress" aria-hidden="true"><i id="bar" style="--p:${pctDone() / 100}"></i></div>
     <div style="padding-top:calc(env(safe-area-inset-top) + 14px)">${back('#/me', 'Today')}</div>
     <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)}${w.completed_at ? ' · Done' : ''}</div><h1 class="sm">${w.title}</h1>
-      <div class="s" id="count">${logs.length} of ${total} sets · ${pctDone()}%</div></div>
+      <div class="s" id="count">${logs.length} of ${total} sets · ${pctDone()}%</div>
+      <div class="s" id="sync" role="status"></div>
+      <button class="chip sound" type="button" data-act="sound" aria-pressed="${quiet.on ? 'false' : 'true'}">Rest sound ${quiet.on ? 'off' : 'on'}</button></div>
     ${w.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 32)}<div class="t grow" style="font-size:15px;line-height:21px">${w.note}</div></div>` : ''}
-    ${items.map((it, idx) => { const lt = lastTime[it.exercise]; return html`<section class="card" style="padding:14px 0 8px" aria-label="${it.exercise}">
+    ${items.map((it, idx) => { const lt = lastTime[it.exercise], old = it.swapped_from; return html`<section class="card" style="padding:14px 0 8px" aria-label="${it.exercise}" data-at="${it.id}">
       <div style="padding:0 16px 8px;display:flex;gap:12px;align-items:flex-start">
         <span class="exno">${idx + 1}</span>
         <div class="grow"><div class="t" style="font-weight:500">${it.exercise}</div>
-        <div class="s">${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}${it.rest_s ? ` · rest ${it.rest_s} s` : ''}</div>
-        ${it.cue ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
-        ${lt ? html`<div class="xs" style="margin-top:4px">Last time: ${lt.sets.map((x) => `${x.kg ?? '–'}×${x.reps ?? '–'}`).join(', ')}</div>` : ''}
-        ${howButton(it.exercises, idx)}</div></div>
-      <div class="sets"><span class="hd">Set</span><span class="hd">kg</span><span class="hd">Reps</span><span></span></div>
+        <div class="s">${it.sets} × ${it.reps}${it.load && !old ? ' · ' + it.load : ''}${it.rest_s ? ` · rest ${it.rest_s} s` : ''}</div>
+        ${old ? html`<div class="xs" style="margin-top:4px">Instead of ${old}</div>` : ''}
+        ${it.cue && !old ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
+        <div class="exbtns">${howButton(it.exercises, idx)}${w.completed_at ? '' : html`<button type="button" class="chip howto" data-act="swap" data-i="${idx}" aria-label="Swap ${it.exercise}">Swap</button>`}</div></div></div>
+      <div class="sets"><span class="hd">Set</span><span class="hd">Last</span><span class="hd">kg</span><span class="hd">Reps</span><span></span></div>
       ${Array.from({ length: it.sets }, (_, k) => k + 1).map((n) => { const l = logged(it.id, n); const lp = lt?.sets.find((x) => x.set_no === n); return html`
       <div class="sets">
         <span class="t" style="font-weight:500;padding-left:6px">${n}</span>
-        <input aria-label="${it.exercise} set ${n} kg" inputmode="decimal" id="kg-${it.id}-${n}" value="${l ? l.kg ?? '' : lp?.kg ?? firstNum(it.load)}">
-        <input aria-label="${it.exercise} set ${n} reps" inputmode="numeric" id="r-${it.id}-${n}" value="${l ? l.reps ?? '' : lp?.reps ?? firstNum(it.reps)}">
+        <span class="last" aria-label="Last time ${lp ? `${lp.kg ?? 'no'} kg, ${lp.reps ?? 'no'} reps` : 'nothing'}">${lp ? html`${lp.kg ?? '–'}<small>× ${lp.reps ?? '–'}</small>` : '–'}</span>
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} kg" inputmode="decimal" id="kg-${it.id}-${n}" value="${l ? l.kg ?? '' : lp?.kg ?? (old ? '' : firstNum(it.load))}">
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} reps" inputmode="numeric" id="r-${it.id}-${n}" value="${l ? l.reps ?? '' : lp?.reps ?? firstNum(it.reps)}">
         <button class="tick" data-act="tick" data-item="${it.id}" data-n="${n}" data-rest="${it.rest_s || 90}" aria-pressed="${l ? 'true' : 'false'}" aria-label="Set ${n} of ${it.exercise} done"><i>${icon.check()}</i></button>
       </div>`; })}
     </section>`; })}
@@ -172,72 +231,135 @@ async function workout(id) {
     <div style="height:70px"></div>
   </div>
   <div class="restbar" id="rest" role="timer" inert>
-    ${icon.timer({ size: 24, stroke: '#5DCE40' })}<div class="grow"><div style="font-size:14px;color:var(--muted)">Rest</div><div id="restt" style="font-size:22px;font-weight:500;font-variant-numeric:tabular-nums">1:30</div></div>
-    <button class="chip" data-act="more" style="background:rgba(255,255,255,.14);color:#fff">+15 s</button>
+    ${icon.timer({ size: 24, stroke: '#5DCE40' })}<div class="grow"><div class="restnext" id="restnext">Rest</div><div id="restt" style="font-size:22px;font-weight:500;font-variant-numeric:tabular-nums">1:30</div></div>
+    <button class="chip" data-act="less" aria-label="15 seconds less" style="background:rgba(255,255,255,.14);color:#fff">−15</button>
+    <button class="chip" data-act="more" aria-label="15 seconds more" style="background:rgba(255,255,255,.14);color:#fff">+15</button>
     <button class="chip" data-act="skip" style="background:#fff;color:var(--on-light)">Skip</button>
   </div><p class="sr" role="status" id="restsay"></p>`, {
-    // Shows at once and saves in the background; a failed save undoes itself and says so.
-    async tick(el) {
-      const item = el.dataset.item, n = Number(el.dataset.n);
-      const ex = logged(item, n);
-      const show = (on) => {
-        el.setAttribute('aria-pressed', String(on));
-        document.getElementById('count').textContent = `${logs.length} of ${total} sets · ${pctDone()}%`;
-        document.getElementById('bar').style.setProperty('--p', pctDone() / 100);
-      };
-      const drop = (l) => { const i = logs.indexOf(l); if (i >= 0) logs.splice(i, 1); };
-      el.disabled = true;
-      let job, undo;
-      if (ex) {
-        drop(ex); show(false);
-        job = q(sb.from('set_logs').delete().eq('id', ex.id));
-        undo = () => { logs.push(ex); show(true); };
-      } else {
-        const kgIn = num(document.getElementById(`kg-${item}-${n}`).value), repsIn = num(document.getElementById(`r-${item}-${n}`).value);
-        if (Number.isNaN(kgIn) || Number.isNaN(repsIn)) { el.disabled = false; toast('Use numbers only for kg and reps, for example 40 and 8.'); return; }
-        const row = { item_id: item, workout_id: w.id, client_id: me().id, set_no: n,
-          kg: kgIn, reps: repsIn };
-        const temp = { ...row, done_at: new Date().toISOString() };
-        logs.push(temp); show(true);
-        if (logs.length < total) startRest(Number(el.dataset.rest)); else stopRest();
-        job = q(sb.from('set_logs').upsert(row, { onConflict: 'item_id,set_no' }).select().single()).then((saved) => Object.assign(temp, saved));
-        undo = () => { drop(temp); show(false); stopRest(); };
+    // Saved on this phone at once, then sent. Without signal it waits and is sent later.
+    tick(el) {
+      const { item } = el.dataset, n = Number(el.dataset.n);
+      readySound();
+      if (logged(item, n)) {
+        drop(item, n); show(item, n);
+        return put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row: null });
       }
-      const done = job.catch((e) => { if (el.isConnected) undo(); toast(`That set didn’t save. ${e.message}`); })
-        .finally(() => { el.disabled = false; saving.delete(done); });
-      saving.add(done);
+      const row = readRow(item, n);
+      if (!row) return toast('Use numbers only for kg and reps, for example 40 and 8.');
+      logs.push(row); show(item, n);
+      if (logs.length < total) startRest(Number(el.dataset.rest), nextAfter(item, n)); else stopRest();
+      put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row });
+    },
+    // Changing the numbers of a set that is already ticked saves the new ones.
+    fix(el) {
+      const { item } = el.dataset, n = Number(el.dataset.n), was = logged(item, n);
+      if (!was) return;
+      const row = readRow(item, n);
+      if (!row) return toast('Use numbers only for kg and reps, for example 40 and 8.');
+      if (row.kg === was.kg && row.reps === was.reps) return;
+      row.done_at = was.done_at;
+      drop(item, n); logs.push(row); keep();
+      put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row });
     },
     how(el) { showHow(items[+el.dataset.i].exercises); },
-    more() { endAt += 15000; paint(); },
+    async swap(el) {
+      const it = items[+el.dataset.i];
+      if (logs.some((l) => l.item_id === it.id)) return toast('Untick its sets first, then swap.');
+      if (state.offline || !navigator.onLine) return toast('Swapping needs a connection. You can still do and tick the other exercises.');
+      if (el.disabled) return;
+      el.disabled = true;
+      let lib;
+      try { lib = await loadLibrary(); } finally { el.disabled = false; }
+      if (!el.isConnected) return;
+      swapSheet(lib, it, async (x) => {
+        try {
+          await settle(3000); // an untick may still be on its way
+          await q(sb.rpc('swap_item', { p_item: it.id, p_exercise: x?.id ?? null }));
+          if (!el.isConnected) return;
+          // Numbers typed for the other exercises stay.
+          const typed = [...document.querySelectorAll('.sets input')].filter((i) => i.dataset.item !== it.id).map((i) => [i.id, i.value]);
+          await workout(id, it.id);
+          for (const [k, v] of typed) { const i = document.getElementById(k); if (i) i.value = v; }
+          toast(x ? `Swapped to ${x.name}` : 'Back to the planned exercise');
+        } catch (e) { toast(e.message); }
+      });
+    },
+    sound(el) {
+      quiet.on = !quiet.on; readySound(); beep();
+      el.textContent = `Rest sound ${quiet.on ? 'off' : 'on'}`; el.setAttribute('aria-pressed', String(!quiet.on));
+    },
+    less() { rest.endAt = Math.max(Date.now(), rest.endAt - 15000); paint(); },
+    more() { rest.endAt = Math.max(Date.now(), rest.endAt) + 15000; runRest(); },
     skip() { stopRest(); },
     async finish() {
       stopRest();
-      await Promise.all(saving);
-      if (!w.completed_at) await q(sb.from('workouts').update({ completed_at: new Date().toISOString() }).eq('id', w.id));
       if (w.completed_at) return go('#/me');
-      summary();
+      w.completed_at = new Date().toISOString(); keep();
+      put(`f|${w.id}`, { kind: 'finish', workout: w.id, at: w.completed_at });
+      const sent = await settle(4000);
+      summary(sent);
     },
   });
 
+  function readRow(item, n) {
+    const kgIn = num(document.getElementById(`kg-${item}-${n}`).value), repsIn = num(document.getElementById(`r-${item}-${n}`).value);
+    if (Number.isNaN(kgIn) || Number.isNaN(repsIn)) return null;
+    return { item_id: item, workout_id: w.id, client_id: me().id, set_no: n, kg: kgIn, reps: repsIn == null ? null : Math.round(repsIn), done_at: new Date().toISOString() };
+  }
+  function show(item, n) {
+    document.querySelector(`[data-act=tick][data-item="${item}"][data-n="${n}"]`)?.setAttribute('aria-pressed', String(Boolean(logged(item, n))));
+    document.getElementById('count').textContent = `${logs.length} of ${total} sets · ${pctDone()}%`;
+    document.getElementById('bar').style.setProperty('--p', pctDone() / 100);
+    keep();
+  }
+  // The next set that isn't ticked yet: first in this exercise, then further down, then from the top.
+  function nextAfter(item, n) {
+    const all = items.flatMap((it) => Array.from({ length: it.sets }, (_, k) => ({ it, n: k + 1 })));
+    const here = all.findIndex((x) => x.it.id === item && x.n === n);
+    const x = [...all.slice(here + 1), ...all.slice(0, here)].find((y) => !logged(y.it.id, y.n));
+    return x ? `Next: set ${x.n}, ${x.it.exercise}` : 'Rest';
+  }
+
+  // Says so when ticks have been waiting for more than a moment.
+  const sync = () => {
+    clearTimeout(sayLater);
+    const say = () => {
+      const n = waiting().length, el = document.getElementById('sync');
+      if (el) el.textContent = n ? `No signal: ${n} change${n > 1 ? 's' : ''} saved on this phone, sent when you’re back online.` : '';
+    };
+    if (waiting().length) sayLater = setTimeout(say, 1500); else say();
+  };
+  onLeave(onBox((refused) => {
+    sync();
+    if (!refused || refused.op.kind !== 'set' || refused.op.workout !== w.id) return;
+    const { item, no } = refused.op;
+    drop(item, no); show(item, no); stopRest();
+    toast('That set couldn’t be saved. Ania may have changed this workout: go back and open it again.');
+  }));
+  sync();
+
   // Counts to a clock time, so it stays right if the phone locks or the app is in the background.
-  let endAt = 0;
   const restEl = document.getElementById('rest'), restT = document.getElementById('restt'), restSay = document.getElementById('restsay');
   const paint = () => {
-    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    const left = Math.max(0, Math.ceil((rest.endAt - Date.now()) / 1000));
     restT.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Go!';
     return left;
   };
   const openRest = (on) => { restEl.classList.toggle('open', on); restEl.inert = !on; };
-  function startRest(sec) {
-    clearInterval(timer); clearTimeout(closer); endAt = Date.now() + sec * 1000; restSay.textContent = ''; paint(); openRest(true);
+  function startRest(sec, next) { Object.assign(rest, { workout: w.id, endAt: Date.now() + sec * 1000, next }); runRest(); }
+  function runRest() {
+    clearInterval(timer); clearTimeout(closer); restSay.textContent = '';
+    document.getElementById('restnext').textContent = rest.next; paint(); openRest(true);
     timer = setInterval(() => {
       if (paint() > 0) return;
-      clearInterval(timer); restSay.textContent = 'Rest over. Next set.'; navigator.vibrate?.(200); closer = setTimeout(stopRest, 2500);
+      clearInterval(timer); restSay.textContent = `Rest over. ${rest.next}`; navigator.vibrate?.(200); beep(); rest.workout = null; closer = setTimeout(stopRest, 2500);
     }, 250);
   }
-  function stopRest() { clearInterval(timer); clearTimeout(closer); openRest(false); }
+  function stopRest() { clearInterval(timer); clearTimeout(closer); rest.workout = null; openRest(false); }
+  if (rest.workout === w.id && rest.endAt > Date.now()) runRest();
+  if (at) document.querySelector(`[data-at="${at}"]`)?.scrollIntoView({ block: 'center' });
 
-  function summary() {
+  function summary(sent) {
     const vol = logs.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
     const startTs = logs.map((l) => l.done_at).sort()[0];
     let mins = startTs ? Math.max(1, Math.round((Date.now() - new Date(startTs)) / 60000)) : null;
@@ -247,23 +369,37 @@ async function workout(id) {
       const top = logs.filter((l) => l.item_id === it.id && Number(l.kg)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
       if (top && bestBefore[it.exercise] && beats(top, bestBefore[it.exercise])) pbs.push(`${it.exercise}: ${setText(top)}`);
     }
+    const mark1 = pbs[0]?.split(': ');
+    const win = (weights) => ({ label: pbs.length ? 'New personal best' : 'Workout complete', title: pbs.length ? mark1[0] : w.title,
+      line: pbs.length ? (weights ? pbs.map((x) => x.split(': ')[1]).slice(0, 1)[0] : 'Stronger than ever before') : `${items.length} exercise${items.length === 1 ? '' : 's'} done`,
+      stats: [[String(logs.length), 'sets'], weights && vol && [kg(vol), 'lifted'], mins && [`${mins}`, mins === 1 ? 'minute' : 'minutes']].filter(Boolean) });
     const msg = `Finished ${w.title}! ${logs.length} sets${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbs.join(', ')}` : ''}.`;
     mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
       ${mark(pbs.length ? 'trophy' : 'check', 112, 'go')}
-      <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p></div>
+      <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p>
+        <p class="t" style="margin:12px 0 0">${pbs.length ? `You beat your best on ${mark1[0]}.` : logs.length >= total ? 'Every set done. That’s how progress is made.' : 'You showed up, and that counts.'}</p></div>
       <div class="kpis" style="width:100%">
-        <div class="kpi"><b>${logs.length}</b><span class="xs">Sets</span></div>
-        <div class="kpi"><b>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
-        <div class="kpi"><b>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
+        <div class="kpi"><b data-up>${logs.length}</b><span class="xs">Sets</span></div>
+        <div class="kpi"><b data-up>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
+        <div class="kpi"><b data-up>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
       </div>
       ${pbs.length ? html`<div class="card pad" style="width:100%;display:flex;gap:12px;align-items:center;text-align:left">${mark('trophy', 48, 'go')}<div><div class="t" style="font-weight:500">New personal best${pbs.length > 1 ? 's' : ''}</div><div class="s">${pbs.join(' · ')}</div></div></div>` : ''}
+      <div id="after" style="width:100%;display:flex;flex-direction:column;gap:12px;text-align:left"></div>
+      ${sent ? '' : html`<p class="s" style="margin:0">Saved on this phone. ${coachName()} sees it once you have signal and the app is open.</p>`}
       <div style="display:flex;flex-direction:column;gap:10px;width:100%">
         <a class="btn primary" data-act="tell" href="#">Tell ${coachName()} how it went</a>
+        ${logs.length ? html`<button class="btn ghost" type="button" data-act="share">${icon.share({ size: 20 })} Share your win</button>` : ''}
         <a class="btn ghost" href="#/me">Back to Today</a>
       </div></div>`, {
-      async tell() { await sb.from('messages').insert({ client_id: me().id, sender_id: me().id, body: msg }); go('#/me/chat'); },
+      async tell() { await q(sb.from('messages').insert({ client_id: me().id, sender_id: me().id, body: msg })); go('#/me/chat'); },
+      share() { return shareWin(win, vol > 0); },
     });
-    confetti();
+    confetti(); countUp();
+    // What this workout changed: new levels and the next badge. Needs the sets to be in the database.
+    if (sent) Promise.all([lifts(me().id), lifts(me().id, w.id), doneWorkouts(me().id)]).then(([now, before, done]) => {
+      const box = document.getElementById('after'), up = levelledUp(now, before); if (!box) return;
+      box.innerHTML = String(html`${up.length ? html`<div class="card">${up.slice(0, 3).map((l) => html`<div class="row"><span class="ic-wrap">${icon.bolt()}</span><div class="grow"><div class="t">${l.exercise} is now level ${l.level}</div><div class="s">${l.gain}% stronger than at the start</div></div></div>`)}</div>` : ''}${nearCard(nearly(done, streakOf(done)))}`);
+    }).catch(() => {});
   }
 }
 
@@ -363,9 +499,13 @@ async function checkin(id) {
   });
 }
 
+const say = (text, style = '') => (text ? html`<p class="s" style="margin:0;${style}">${text}</p>` : '');
+
 // ── Progress (shared with Ania's client view) ──
 export async function progressBlocks(p, data) {
-  const s = computeClient(p, data);
+  const own = p.id === me().id, s = computeClient(p, data);
+  const [done, strong] = await Promise.all([doneWorkouts(p.id), lifts(p.id)]), run = streakOf(done);
+  s.streak = run.n; s.totalDone = done.length;
   const cis = [...data.checkins].reverse();
   const pts = cis.filter((c) => c.weight_kg != null).map((c) => ({ y: Number(c.weight_kg), label: fmtDay(c.created_at) }));
   if (p.start_weight_kg && pts.length) pts.unshift({ y: Number(p.start_weight_kg), label: 'Start' });
@@ -374,11 +514,6 @@ export async function progressBlocks(p, data) {
   const weeks = Array.from({ length: 8 }, (_, i) => addDays(ws0, -7 * (7 - i)));
   const perWeek = weeks.map((wk) => data.workouts.filter((w) => w.completed_at && weekStart(new Date(w.completed_at).toLocaleDateString('en-CA')) === wk).length);
   const volDelta = s.volPrev ? Math.round(((s.volNow - s.volPrev) / s.volPrev) * 100) : null;
-  const pbs = {};
-  for (const l of data.logs) {
-    const ex = l.workout_items?.exercise; if (!ex || l.kg == null) continue;
-    if (!pbs[ex] || beats(l, pbs[ex])) pbs[ex] = l;
-  }
   const full = await q(sb.from('checkins').select('created_at, photo_front, photo_side, photo_back, waist_cm, hips_cm, chest_cm').eq('client_id', p.id).order('created_at'));
   const withPhotos = full.filter((c) => c.photo_front || c.photo_side || c.photo_back);
   const firstP = withPhotos[0], lastP = withPhotos[withPhotos.length - 1];
@@ -386,20 +521,25 @@ export async function progressBlocks(p, data) {
   const pair = firstP && lastP && firstP !== lastP ? await Promise.all([photoUrl(pick(firstP)), photoUrl(pick(lastP))]) : null;
   const lastM = [...full].reverse().find((c) => c.waist_cm || c.hips_cm || c.chest_cm);
   return html`
-    <div class="kpis">
+    ${own ? html`<section class="hero hero-ember hero-total" aria-label="Your progress">
+      ${p.goal ? html`<div class="lab">Your goal</div><div class="big">${p.goal}</div>` : ''}
+      <div class="score"><span class="num" data-up>${s.totalDone}</span><div class="grow"><div class="big">workout${s.totalDone === 1 ? '' : 's'} done</div><div class="dim">${s.streak ? `${s.streak}-week streak` : 'One this week starts a streak'}</div></div></div>
+    </section>` : html`<div class="kpis">
       <div class="kpi"><b>${s.totalDone}</b><span class="xs">Workouts done</span></div>
       <div class="kpi"><b>${s.streak}</b><span class="xs">Week streak</span></div>
       <div class="kpi"><b>${s.sinceStart == null ? '–' : (s.sinceStart > 0 ? '+' : '') + s.sinceStart}</b><span class="xs">kg since start</span></div>
-    </div>
+    </div>`}
     <div class="card pad" style="display:flex;flex-direction:column;gap:10px">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="t" style="font-weight:500">Workouts per week</span><span class="xs">8 weeks</span></div>
-      ${bars(perWeek, { labels: weeks.map((w, i) => (i === 7 ? 'Now' : new Date(w + 'T12:00:00').getDate())), label: 'Workouts per week' })}
+      ${bars(perWeek, { labels: weeks.map((w, i) => (i === 7 ? 'Now' : new Date(w + 'T12:00:00').getDate())), label: 'Workouts per week', height: 128 })}
+      ${say(weeksText(perWeek, own))}
     </div>
-    <div class="card pad" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div class="card pad"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
       <div><div class="xs" style="font-weight:500">Lifted this week</div><div class="num" style="font-size:46px;margin-top:8px">${kg(s.volNow)}</div></div>
-      ${volDelta != null && s.volNow > 0 ? html`<span class="pill ${volDelta >= 0 ? 'ok' : 'acc'}">${volDelta >= 0 ? '▲' : '▼'} ${Math.abs(volDelta)}% vs last week</span>` : s.volPrev ? html`<span class="xs">Last week: ${kg(s.volPrev)}</span>` : html`<span class="xs">Total kg × reps</span>`}
+      ${volDelta != null && s.volNow > 0 ? html`<span class="pill ${volDelta >= 0 ? 'ok' : 'acc'}">${volDelta >= 0 ? '▲' : '▼'} ${Math.abs(volDelta)}% vs last week</span>` : s.volPrev ? html`<span class="xs">Last week: ${kg(s.volPrev)}</span>` : html`<span class="xs">Total kg × reps</span>`}</div>
+      ${say(liftedText(s, own), 'margin-top:12px')}
     </div>
-    <div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><span class="t" style="font-weight:500">Weight</span>${s.nowW != null ? html`<span class="t" style="font-weight:500">${s.nowW} kg</span>` : ''}</div>${lineChart(pts, { unit: ' kg', label: 'Weight' })}</div>
+    <div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><span class="t" style="font-weight:500">Weight</span>${s.nowW != null ? html`<span class="t" style="font-weight:500">${s.nowW} kg</span>` : ''}</div>${lineChart(pts, { unit: ' kg', label: 'Weight' })}${say(weightText(s, own))}</div>
     ${pair ? html`<div><h2 class="sh">Then and now</h2><div class="card pad" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       ${[[pair[0], firstP], [pair[1], lastP]].map(([u, c]) => html`<figure style="margin:0"><div class="photo">${u ? html`<img src="${u}" alt="Progress photo, ${fmtDay(c.created_at)}">` : ''}</div><figcaption class="xs" style="text-align:center;margin-top:4px">${fmtDay(c.created_at)}</figcaption></figure>`)}
     </div></div>` : ''}
@@ -408,8 +548,8 @@ export async function progressBlocks(p, data) {
         const firstV = full.find((c) => c[k])?.[k]; const dlt = firstV ? lastM[k] - firstV : 0;
         return html`<div class="row"><div class="grow t">${n}</div><span class="t" style="font-weight:500">${lastM[k]} cm</span>${dlt ? html`<span class="pill ${dlt < 0 ? 'ok' : 'acc'}">${dlt > 0 ? '+' : ''}${dlt.toFixed(1)}</span>` : ''}</div>`; })}
     </div></div>` : ''}
-    ${achievements(s, data)}
-    ${Object.keys(pbs).length ? html`<div><h2 class="sh">Personal bests</h2><div class="card">${Object.entries(pbs).sort().map(([ex, l]) => html`<div class="row">${icon.trophy({ size: 20, stroke: '#fff' })}<div class="grow t">${ex}</div><span class="t" style="font-weight:500">${l.kg} kg${l.reps ? ' × ' + l.reps : ''}</span></div>`)}</div></div>` : ''}`;
+    ${strengthCard(strong, own)}
+    ${achievements(s, data, done, strong)}`;
 }
 
 async function progress() {
@@ -417,16 +557,23 @@ async function progress() {
   const data = await loadData(me().id);
   const blocks = await progressBlocks(me(), data);
   const cis = data.checkins.slice(0, 12);
+  setTimeout(() => countUp()); // once the page is on screen
   mount(html`<div class="page"><h1 style="padding:0 4px">Progress</h1>
-    ${me().goal ? html`<div class="hero hero-ember"><div class="lab">Your goal</div><div class="big" style="margin-top:8px">${me().goal}</div></div>` : ''}
     ${blocks}
     ${cis.length ? html`<div><h2 class="sh">Check-ins</h2><div class="card">${cis.map((c) => html`<a class="row" href="#/me/checkin/${c.id}"><div class="grow"><div class="t">${fmtDay(c.created_at)}${c.weight_kg ? ' · ' + c.weight_kg + ' kg' : ''}</div>${c.reviewed_at ? html`<div class="s">Reviewed by ${coachName()}</div>` : html`<div class="s">Waiting for ${coachName()}</div>`}</div>${c.reviewed_at ? html`<span class="pill ok">Reviewed</span>` : ''}${chev()}</a>`)}</div></div>` : html`<a href="#/me/checkin" style="color:inherit">${emptyState('clip', 'Send your first check-in', 'It starts your weight chart and photos.')}</a>`}
-  </div>${tabBar(tabs(0), 'progress')}`);
+  </div>${tabBar(tabs(0), 'progress')}`, {
+    async sharelift(el) {
+      el.disabled = true;
+      try {
+        const [l] = (await lifts(me().id)).sort((a, b) => b.level - a.level || b.gain - a.gain);
+        await shareWin((weights) => ({ label: `Level ${l.level}`, title: l.exercise, line: `${l.gain}% stronger than when I started`, stats: weights ? [[l.top, 'best set'], [String(l.sessions), 'sessions']] : [[String(l.sessions), 'sessions']] }), true);
+      } finally { el.disabled = false; }
+    },
+  });
 }
 
 // Achievements: earned badges in colour, the rest greyed out.
-function achievements(s, data) {
-  const done = data.workouts.filter((w) => w.completed_at);
+function achievements(s, data, done, strong) {
   const hours = done.map((w) => new Date(w.completed_at).getHours());
   const days = done.map((w) => dayOf(w.completed_at)).sort();
   const comeback = days.some((d, i) => i && (new Date(d) - new Date(days[i - 1])) / 86400000 >= 14);
@@ -438,14 +585,14 @@ function achievements(s, data) {
     ['50', '50 workouts', done.length >= 50],
     ['100', '100 workouts', done.length >= 100],
     ['clip', 'First check-in', data.checkins.length >= 1],
-    ['trophy', 'First PB', s.pbs.length > 0 || data.logs.length > 20],
+    ['trophy', 'First PB', strong.some((l) => l.gain > 0)],
     ['flame', '4-week streak', s.streak >= 4],
     ['flame', '12-week streak', s.streak >= 12],
     ['bell', 'Early bird', hours.some((h) => h < 7)],
     ['bolt', 'Comeback', comeback],
   ];
-  const got = list.filter((b) => b[2]).length;
-  return html`<div><h2 class="sh">Achievements · ${got} of ${list.length}</h2><div class="card pad awards">
+  const got = list.filter((b) => b[2]).length, next = WORKOUTS.find((x) => x > done.length);
+  return html`<div><h2 class="sh">Achievements · ${got} of ${list.length}</h2><div class="card pad">${next ? html`<div style="margin-bottom:18px"><div class="s">${done.length} of ${next} workout${next === 1 ? '' : 's'} to the next badge</div><div class="band" aria-hidden="true" style="margin-top:8px"><span style="width:${Math.round((done.length / next) * 100)}%;background:var(--green)"></span></div></div>` : ''}<div class="awards">
     ${list.map(([k, label, on]) => html`<div class="${on ? 'on' : 'off'}"><i aria-hidden="true">${icon[k] ? icon[k]({ size: 22, stroke: 'currentColor' }) : k}</i><span>${label}${on ? '' : raw('<span class="sr"> (not yet)</span>')}</span></div>`)}
-  </div></div>`;
+  </div></div></div>`;
 }

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.47.10';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { keepMe, keptMe, forgetKept, noSignal } from './offline.js';
 
 // Email links land here with their result in the address. Read it before Supabase clears it.
 const fromLink = new URLSearchParams(location.hash.slice(1));
@@ -16,8 +17,8 @@ const plainFetch = async (...a) => {
 };
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: plainFetch } }) : null;
 
-// The signed-in person's profile row (or null).
-export const state = { profile: null, coach: null };
+// The signed-in person's profile row (or null). offline: the app was opened without signal, so the profile is the small copy on this phone.
+export const state = { profile: null, coach: null, offline: false };
 
 export const go = (hash) => { if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = hash; };
 
@@ -44,13 +45,30 @@ export async function qAll(make) {
 }
 
 export async function loadProfile() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { state.profile = null; return null; }
+  const copy = keptMe();
+  const useCopy = () => { state.offline = true; state.profile = copy; return copy; };
+  if (copy && !navigator.onLine) return useCopy();
+  const real = readProfile();
+  if (!copy) return real;
+  // With hardly any signal, signing in again can take half a minute. Don't make someone in a gym wait for it.
+  real.catch(() => {});
+  try {
+    if (await Promise.race([real, new Promise((r) => setTimeout(r, 6000, 'slow'))]) !== 'slow') return state.profile;
+    real.then(() => window.dispatchEvent(new Event('online')), () => {}); // it arrived after all
+    return useCopy();
+  } catch (e) { if (noSignal(e)) return useCopy(); throw e; }
+}
+async function readProfile() {
+  const { data: { session }, error } = await sb.auth.getSession();
+  if (!session && error && noSignal(error)) throw error;
+  if (!session) { state.profile = null; state.offline = false; forgetKept(); return null; }
   state.profile = await q(sb.from('profiles').select('*').eq('id', session.user.id).single());
   if (state.profile.role === 'client' && !state.coach) {
     state.coach = (await q(sb.from('profiles').select('id, full_name, avatar_path').eq('role', 'coach').limit(1)))[0] || null;
   }
   seePeople([state.profile, state.coach]);
+  state.offline = false;
+  keepMe(state.profile);
   return state.profile;
 }
 

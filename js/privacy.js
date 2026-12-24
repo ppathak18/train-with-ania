@@ -3,6 +3,7 @@ import { html, mount, toast, back } from './ui.js';
 import { sb, state, go, q, emptyFolder } from './state.js';
 import { removePicture } from './account.js';
 import { turnOff } from './push.js';
+import { forgetAll } from './offline.js';
 
 // ── Fill these in before launch. Empty ones are left off the page. ──
 const OWNER = { name: '', address: '', email: '' };
@@ -19,7 +20,7 @@ const sections = () => [
   ['What the app keeps', html`<ul>
     <li><b>Your account:</b> name, email, and phone number if you give it. Your password is stored scrambled, so nobody can read it.</li>
     <li><b>Health details:</b> your goal, height, weight, measurements, injuries or conditions, food preference, and how you slept and felt.</li>
-    <li><b>Training:</b> your workouts, the sets you log and your check-ins.</li>
+    <li><b>Training:</b> your workouts, the sets you log, the daily habits you tick and your check-ins.</li>
     <li><b>Food:</b> only if you fill in the food details: allergies, health conditions, year of birth and activity, your nutrition plan, the meals you log and any meal photos.</li>
     <li><b>Progress photos:</b> only if you agree and add them.</li>
     <li><b>Profile picture:</b> only if you add one. Only you and Ania see it.</li>
@@ -35,7 +36,7 @@ const sections = () => [
     <li><b>YouTube</b> or <b>Vimeo</b> play Ania’s exercise videos. They are contacted only when you tap to watch one, and then see technical details such as your internet address. Their own privacy terms apply.</li></ul>
     <p>Some of these companies are based outside the EU or use suppliers there. If you and Ania also chat on WhatsApp, WhatsApp’s own privacy terms apply.</p>`],
   ['AI help', html`<p>AI help is optional and off until you allow it. If you do, Claude, an AI made by Anthropic, can read your answers to the welcome questions (such as your goal, height, weight and injuries), workouts, check-ins and recent messages when Ania asks it for a summary or a draft. Ania reads and changes every draft herself, and the AI makes no decisions about you.</p>
-    <p>If you ask it to estimate the calories in a food, it reads what you wrote and the photo of that food. You see that number straight away, and it is only a rough guess.</p>
+    <p>If you ask it to estimate the calories in a food, or track food with a photo, it reads what you wrote and the photo of that food. You see the numbers straight away, and they are only a rough guess. The app keeps the photo only if you add the food to your day.</p>
     <p>Progress photos, Ania’s private notes, your food details, your email and your phone number are never sent. Your name isn’t added either, but it can appear in messages you wrote. Anthropic can keep what it receives for about 30 days, and longer if the law or its safety rules require it. The app counts AI requests for two days to limit them. You can switch AI help off at any time under Your details.</p>`],
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, food, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>
@@ -45,7 +46,7 @@ const sections = () => [
     <li><b>Food:</b> optional. Delete your food details at any time under Food, and your nutrition plan, logged meals and meal photos go too.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>
     <li><b>Complain:</b> you can go to the data protection authority where you live.</li></ul>`],
-  ['On your phone', html`<p>The app saves your sign-in, and your welcome answers until you send them. It uses no advertising or tracking cookies.</p>`],
+  ['On your phone', html`<p>The app saves your sign-in, and your welcome answers until you send them. So that it works without signal, it also keeps its own files, your name, your next workouts with your earlier weights, and any ticks not sent yet. Signing out removes the workouts. Ticks not sent yet stay until you sign in again. It uses no advertising or tracking cookies.</p>`],
 ];
 
 export function privacyPage() {
@@ -125,7 +126,7 @@ export async function toggleAi() {
 export function deletePage() {
   mount(html`<div class="page notabs">${back(needsConsent(me()) ? '#/' : '#/me/profile', needsConsent(me()) ? 'Back' : 'Your details')}
     <div><h1 class="sm">Delete my account</h1><p class="s" style="margin:6px 0 0">This can’t be undone. Ania won’t be able to bring it back.</p></div>
-    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details, profile picture and sign-in</li><li>Workouts, logged sets and personal bests</li><li>Check-ins, measurements and photos</li><li>Food details, nutrition plan, logged meals and their photos</li><li>All messages with Ania, and her notes about you</li></ul></section></div>
+    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details, profile picture and sign-in</li><li>Workouts, logged sets, habits and personal bests</li><li>Check-ins, measurements and photos</li><li>Food details, nutrition plan, logged meals and their photos</li><li>All messages with Ania, and her notes about you</li></ul></section></div>
     <form data-form="del" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Type DELETE to confirm</span><input class="in" name="word" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
       <p class="err" id="err" role="alert"></p>
@@ -144,6 +145,7 @@ export function deletePage() {
       } catch (e) { err.textContent = `Your account is still here. ${e.message}`; return; }
       await turnOff();
       try { localStorage.removeItem(`onb:${id}`); } catch { /* ignore */ }
+      forgetAll();
       await sb.auth.signOut({ scope: 'local' }).catch(() => {});
       state.profile = null; state.coach = null;
       mount(html`<div class="page notabs" style="padding-top:120px"><h1 class="sm">Your account is deleted</h1>

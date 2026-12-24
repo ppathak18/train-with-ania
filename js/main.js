@@ -5,6 +5,7 @@ import * as coach from './coach.js';
 import { onboarding } from './onboarding.js';
 import { pwField, pictureCard, pictureHandlers, passwordPage } from './account.js';
 import { pushCard, pushHandlers, fillPush, turnOff, keepPush } from './push.js';
+import { send, settle, noSignal, forgetKept, keepFiles } from './offline.js';
 import { privacyPage, consentPage, deletePage, needsConsent, privacyCard, togglePhotos, toggleAi } from './privacy.js';
 
 // ── auth & profile screens ──
@@ -162,6 +163,8 @@ export function profileForm(first) {
 }
 
 export async function signout() {
+  if (!(await settle(3000)) && !confirm('Some ticks haven’t been sent yet. They stay on this phone and are sent when you sign in here again. Sign out?')) return;
+  forgetKept();
   await turnOff();
   await sb.auth.signOut();
   state.profile = null; state.coach = null; forgetPhotos();
@@ -181,9 +184,10 @@ async function route() {
   const parts = path.split('/').filter(Boolean);
   if (link.recovery && parts[0] !== 'new-password') { await sb.auth.getSession(); return go('#/new-password'); }
   if (parts[0] === 'new-password') return newPassword();
-  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } if (state.profile) keepPush(); try { check(); } catch { return; } }
+  if (!state.profile) { loading(); try { await loadProfile(); } catch (e) { toast(e.message); } if (state.profile && !state.offline) { keepPush(); send(); } try { check(); } catch { return; } }
   const p = state.profile;
   if (parts[0] === 'privacy') return privacyPage();
+  if (p && state.offline && !(parts[0] === 'me' && parts[1] === 'workout')) return client.offlinePage();
   if (!p) return parts[0] === 'signup' ? signup() : welcome();
   if (parts[0] === 'password') return passwordPage();
   try {
@@ -199,6 +203,7 @@ async function route() {
     return await client.route(parts.slice(1));
   } catch (e) {
     try { check(); } catch { return; } // they already opened another page
+    if (p.role === 'client' && noSignal(e)) return client.offlinePage();
     console.error(e);
     mount(html`<div class="page notabs" style="padding-top:100px"><h1 class="sm">Something went wrong</h1><p class="err">${e.message}</p><a class="btn ghost" href="#/">Start again</a></div>`);
   }
@@ -217,7 +222,16 @@ document.addEventListener('click', (e) => {
 if (configured) {
   sb.auth.onAuthStateChange((event) => {
     if (event === 'PASSWORD_RECOVERY') go('#/new-password');
-    if (event === 'SIGNED_OUT') state.profile = null;
+    if (event === 'SIGNED_OUT') { state.profile = null; forgetKept(); }
   });
+  // Signal is back after opening the app without it: get the real profile, and leave an open workout as it is.
+  window.addEventListener('online', async () => {
+    if (state.offline) await loadProfile().catch(() => {});
+    if (state.offline) return;
+    send();
+    if (document.querySelector('[data-offline]')) route();
+  });
+  window.addEventListener('load', () => setTimeout(keepFiles, 1500));
+  if (document.readyState === 'complete') setTimeout(keepFiles, 1500);
 }
 route();

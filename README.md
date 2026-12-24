@@ -10,10 +10,14 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 **Clients**
 - Join with Ania's invite link or join code, then fill in a short form (goal, height, weight, food preference, injuries, training days)
 - Today: next workout, Ania's note, check-in reminder, Ania's latest feedback and messages
-- Workout logger: tick off each set with the weight and reps actually done
+- Workout logger: tick off each set with the weight and reps actually done, last time's numbers beside every set, a rest timer with sound, and swaps from the exercise library when equipment is taken
+- Works without signal: the next workouts open from the phone, and ticks are saved there and sent when the signal is back
+- Strength levels for each exercise, compared only with the client's own first session, and a nudge when a badge or streak is close
+- Share a win: a picture made on the phone after a workout or a new level, without their name; the weights can be hidden
+- Daily habits: tick off up to five small goals from Ania, for today or yesterday
 - Weekly check-in: weight, measurements, energy, sleep, hunger, how well they stuck to the plan, front, side and back photos (private)
 - Progress: weight chart, then-and-now photos, measurement changes, personal bests
-- Food: send food details (allergies, health, dislikes), then see daily targets and meals with swaps, tick meals, add photos and read Ania's comments
+- Food: send food details (allergies, health, dislikes), then see daily targets and meals with swaps, tick meals, add photos and read Ania's comments. Track food with a photo: AI estimates calories, protein, carbs and fat, and the client can change them before adding (needs AI help allowed and a calorie target from Ania)
 - Live chat with Ania, which catches up on anything missed while the phone was locked or offline
 - Open any past check-in to read the feedback or fix a mistake (Ania sees that it changed)
 - Profile picture, change password, Show password
@@ -22,6 +26,7 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 - Today: check-ins to review, unread chats, today's workouts, clients who haven't logged in 5+ days, new clients
 - Clients: search, active or paused, full profile with progress, workouts, check-ins, private notes, WhatsApp link
 - Workout builder: exercises with sets, reps, load, rest and cues; start from any earlier workout; client is messaged automatically; edit an unfinished workout and logged sets stay
+- Daily habits: choose up to five per client, see the last 7 days, and get advice when one is slipping
 - Nutrition: suggested calories and macros to adjust, a meal plan with swaps, meal photos with comments. No plan can be saved before the client has listed allergies and health conditions, very low targets ask for confirmation, and Ania is told when those details change
 - Check-in review with photos and change since last week; feedback goes to the client
 - Messages inbox and live chat
@@ -43,13 +48,13 @@ A coaching app for Ania and her clients. Works in any phone browser and can be a
 4. In **Project Settings › API**, copy the **Project URL** and the **anon / publishable key** into `js/config.js`, then push.
 5. Ania signs up in the app with her email (no join code needed). Her account becomes the coach account.
 
-If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications, 009 nutrition, 010 AI help). Run them before pushing the matching app version.
+If the app was set up earlier, run the newer `supabase/migrations-*.sql` files in order instead (005 adds profile pictures and check-in fixes, 006 the exercise library, 007 weekly programs, 008 phone notifications, 009 nutrition, 010 AI help, 011 daily habits and exercise swaps, 012 food photos, 013 strength levels and notification wording). Run them before pushing the matching app version.
 
 The anon key is designed to be public. The database rules in `schema.sql` make sure each client sees only their own data and only Ania sees everyone's.
 
 ## Coming next
 
-Stage 2: water, steps and habits. Stage 3: payments and renewals, session booking, challenges.
+Payments and renewals, session booking, challenges.
 
 ## Tech
 
@@ -57,7 +62,11 @@ Plain HTML, CSS and JavaScript modules (no build step), Supabase for logins, dat
 
 ## Releasing
 
-Change every `v=` in `index.html` to a new value before pushing. Phones keep files for up to 10 minutes, and this makes them load one matching set.
+Change every `v=` in `index.html` to a new value before pushing. Phones keep files for up to 10 minutes, and this makes them load one matching set. New files in `js/` also go in the import map there.
+
+## Without signal
+
+`sw.js` keeps one full set of the app's own files on the phone, and `js/offline.js` keeps the next workouts and any ticks not sent yet. Online, the newest version is always used. Coaching data is never stored by `sw.js`.
 
 ## Phone notifications
 
@@ -69,7 +78,7 @@ On iPhone, notifications only work once the app is on the Home Screen (iOS 16.4 
 
 ## AI help
 
-Claude drafts client summaries, replies, check-in feedback and workouts for Ania, and estimates calories in extra foods for clients. It only reads the data of clients who allowed it.
+Claude drafts client summaries, replies, check-in feedback and workouts for Ania, and estimates calories, protein, carbs and fat in foods and food photos for clients. It only reads the data of clients who allowed it.
 
 1. Run `supabase/migrations-010-ai.sql` (already part of `schema.sql`).
 2. Supabase › Edge Functions: create a function named `ai` with the code in `supabase/functions/ai/index.ts`, and turn **Verify JWT** off. The function checks the sign-in itself.

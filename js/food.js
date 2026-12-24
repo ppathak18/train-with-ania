@@ -36,4 +36,5 @@ export function cautions({ kcal, kg, cm, age, sex, keep }) {
 }
 
 // What the ticked meals add up to. Meals without a number are left out, and "known" says how many had one.
-export const eaten = (logs) => logs.reduce((a, l) => ({ kcal: a.kcal + (l.kcal || 0), protein_g: a.protein_g + (l.protein_g || 0), known: a.known + (l.kcal != null ? 1 : 0) }), { kcal: 0, protein_g: 0, known: 0 });
+// Carbs and fat are only known for food the AI estimated, so they are shown as a part, not as the day's total.
+export const eaten = (logs) => logs.reduce((a, l) => ({ kcal: a.kcal + (l.kcal || 0), protein_g: a.protein_g + (l.protein_g || 0), carbs_g: a.carbs_g + (l.carbs_g || 0), fat_g: a.fat_g + (l.fat_g || 0), known: a.known + (l.kcal != null ? 1 : 0) }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, known: 0 });

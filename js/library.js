@@ -43,7 +43,7 @@ export function parseVideo(link) {
 }
 
 // ── sheets that open over the page, so nothing typed underneath is lost ──
-function sheet(title, body) {
+export function sheet(title, body) {
   const d = document.createElement('dialog'), from = document.activeElement;
   d.className = 'sheet'; d.setAttribute('aria-label', title);
   d.innerHTML = String(html`<div class="sheethead"><h2 tabindex="-1" autofocus>${title}</h2><button type="button" class="chip" data-close>Close</button></div>${body}`);
@@ -85,6 +85,25 @@ export function pickExercises(lib, onAdd) {
   });
   add.addEventListener('click', () => { d.close(); onAdd(chosen.map((id) => lib.find((x) => x.id === id).name)); });
   draw();
+}
+
+// Swap one exercise in a workout: the same area first, then the rest. onPick gets an exercise, or null for the planned one.
+export function swapSheet(lib, item, onPick) {
+  const planned = item.swapped_from || item.exercise, area = lib.find((x) => same(x.name, planned))?.area;
+  const rest = lib.filter((x) => !same(x.name, item.exercise) && !same(x.name, planned));
+  let text = '';
+  const d = sheet('Swap ' + item.exercise, html`<p class="s" style="margin:0">Only for this workout. If something hurts, stop and message Ania.</p>
+    ${item.swapped_from ? html`<button type="button" class="btn ghost" data-pick="">Back to ${planned}</button>` : ''}
+    ${rest.length ? html`<input class="in" type="search" placeholder="Search exercises" aria-label="Search exercises"><div class="picklist"></div>` : html`<p class="how">There is nothing to swap with yet. Ask Ania for another exercise.</p>`}`);
+  const list = d.querySelector('.picklist');
+  const rows = (title, xs) => (xs.length ? html`<h3 class="sh">${title}</h3><div class="card">${xs.map((x) => html`<button type="button" class="row pickrow" data-pick="${x.id}"><span class="grow"><span class="t">${x.name}</span><span class="s">${[x.area, x.video_url && 'Video'].filter(Boolean).join(' · ')}</span></span></button>`)}</div>` : '');
+  const draw = () => {
+    const hit = rest.filter((x) => (x.name + ' ' + (x.area || '')).toLowerCase().includes(text)), near = area ? hit.filter((x) => x.area === area) : [];
+    list.innerHTML = String(hit.length ? html`${rows('Also ' + (area || '').toLowerCase(), near)}${rows(near.length ? 'Other exercises' : 'Exercises', hit.filter((x) => !near.includes(x)))}` : html`<p class="empty">Nothing matches “${text}”.</p>`);
+  };
+  d.querySelector('[type=search]')?.addEventListener('input', (e) => { text = e.target.value.trim().toLowerCase(); draw(); });
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; d.close(); onPick(lib.find((x) => x.id === b.dataset.pick) || null); });
+  if (list) draw();
 }
 
 // ── pages ──

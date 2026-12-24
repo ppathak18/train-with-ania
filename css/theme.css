@@ -313,3 +313,83 @@ dialog.sheet .btn,dialog.sheet .in{flex:none}
 @keyframes aiwait{to{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.aidraft[aria-busy=true]{animation:none;opacity:.5}}
 .picbtns .chip{gap:6px}
+
+/* Workout: last time beside each set, swaps and the rest bar */
+.sets{grid-template-columns:22px 50px minmax(0,1fr) minmax(0,1fr) 52px;gap:8px}
+.sets .last{font-size:15px;line-height:18px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sets .last small{display:block;font-size:13px}
+.exbtns{display:flex;flex-wrap:wrap;gap:8px}
+.sound{margin-top:10px;background:rgba(255,255,255,.12);color:#fff}
+.sound[aria-pressed=false]{background:none;box-shadow:inset 0 0 0 1px var(--edge-strong)}
+.restbar .grow{min-width:0}
+.restbar .chip{padding:0 12px}
+.restnext{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickrow{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pickrow+.pickrow{border-top:1px solid var(--line)}
+@media (max-width:359px){.sets{grid-template-columns:16px 42px minmax(0,1fr) minmax(0,1fr) 48px;gap:6px;padding:5px 12px}.sets input{font-size:23px}}
+
+/* Daily habits */
+.habithead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.habithead .chip{background:rgba(255,255,255,.12);color:#fff}
+.habithead .chip[aria-pressed=true]{background:#fff;color:var(--on-light)}
+.habit .grow{min-width:0;overflow-wrap:anywhere}
+.habit .tick,.habit .pill{flex:none}
+.dots{display:flex;gap:6px;margin-top:8px}
+.dots i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #8D9AA1}
+.dots .on{background:var(--green);box-shadow:none}
+.dots .before{opacity:.35}
+.ideas{display:flex;flex-wrap:wrap;gap:8px}
+.ideas .chip{height:44px;border-radius:22px;padding:0 16px;background:var(--fill);color:#fff}
+
+/* Rest bar on very narrow phones: the next set gets its own line */
+@media (max-width:359px){.sets{grid-template-columns:24px 42px minmax(0,1fr) minmax(0,1fr) 48px}.restbar{flex-wrap:wrap;row-gap:4px;padding-left:16px}.restbar .grow{display:contents}.restbar>:first-child{display:none}.restnext{flex:0 0 100%;order:-1}#restt{flex:1}}
+
+/* Food photo */
+.snap{position:relative;gap:8px;cursor:pointer}
+.snap input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.snap:focus-within{outline:2px solid #fff;outline-offset:3px}
+.platepic{flex:none;border-radius:16px;overflow:hidden;background:var(--fill)}
+.platepic img{display:block;width:100%;height:180px;object-fit:cover}
+.plate form{display:flex;flex-direction:column;gap:14px}
+.plate .row .chip{flex:none;width:44px;height:44px;border-radius:50%;padding:0;justify-content:center;background:rgba(255,255,255,.12);color:#fff}
+.plate .row .grow{min-width:0;overflow-wrap:anywhere}
+.reading{margin:0;padding:20px 4px;text-align:center}
+
+/* Strength levels and the share picture */
+.lift .band{margin:10px 0 6px}
+.lifttop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lifttop .t{min-width:0;overflow-wrap:anywhere}
+.lifttop .pill{flex:none}
+.sharepic{flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:min(100%,272px);aspect-ratio:4/5;border-radius:18px;overflow:hidden;border:1px solid var(--edge);background:var(--paper)}
+.sharepic img{display:block;width:100%;height:100%}
+
+/* ── Key cards: blue for where you are, solid green for a finished week, the photo for what to do next ── */
+.hero-week{background:radial-gradient(120% 130% at 100% 0,#13709F,#0A3D5A 42%,#04202F 78%,var(--card));border-color:rgba(120,190,225,.3)}
+.hero-week .lab,.hero-week .dim,.hero-week .week span,.hero-week .num small{color:#D3E4ED}
+.hero-week .week .now{color:#fff}
+.hero-week .week i{background:rgba(255,255,255,.14)}
+.hero-week .week .plan i{background:none}
+.hero-week .week .done i{background:var(--green)}
+.hero-week .score>.num{font-size:clamp(96px,31vw,128px)}
+.hero-week .score .big{font-size:24px}
+.hero-week.full{background:var(--green);border-color:transparent}
+.hero-week.full,.hero-week.full .lab,.hero-week.full .dim,.hero-week.full .big,.hero-week.full .num small,.hero-week.full .week span{color:var(--on-light)}
+.hero-week.full .week i{background:rgba(9,9,10,.14)}
+.hero-week.full .week .plan i{background:none;border-color:var(--on-light)}
+.hero-week.full .week .done i{background:var(--on-light);color:var(--green)}
+.hero-week.full .week .now b{border-color:var(--on-light)}
+.hero-photo{min-height:380px;background-image:linear-gradient(0deg,var(--paper) 4%,rgba(0,5,4,.72) 38%,rgba(0,5,4,0) 74%),url(../assets/strength.webp),linear-gradient(#5F8CA3,#5F8CA3);background-blend-mode:normal,luminosity,normal;background-size:auto,auto 118%,auto;background-position:0 0,72% 0,0 0}
+.hero-total{background:radial-gradient(120% 130% at 100% 0,#13709F,#0A3D5A 42%,#04202F 78%,var(--card));border-color:rgba(120,190,225,.3);display:flex;flex-direction:column;gap:8px}
+.hero-total .lab,.hero-total .dim{color:#D3E4ED}
+.hero-total .score{margin-top:16px;align-items:center}
+.hero-total .score>.num{font-size:clamp(96px,31vw,128px)}
+.lift .pill.ok{background:var(--green);color:var(--on-light)}
+@media (prefers-reduced-motion:no-preference){
+  .bar{transform-origin:bottom;animation:growup .6s cubic-bezier(.2,.8,.2,1) both}
+  .lift .band span,[data-near] .band span{transform-origin:left;animation:growright .7s .1s cubic-bezier(.2,.8,.2,1) both}
+  .hero-week .done i{animation:pop .4s .1s cubic-bezier(.3,1.5,.5,1) both}
+  .stage>.mark{animation:pop .55s cubic-bezier(.3,1.6,.5,1) both}
+  @keyframes growup{from{transform:scaleY(0)}}
+  @keyframes growright{from{transform:scaleX(0)}}
+  @keyframes pop{from{opacity:0;transform:scale(.5)}}
+}

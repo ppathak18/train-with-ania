@@ -1,6 +1,7 @@
 // Turns raw logs into scores and "do this next" insights, for Ania and for each client.
 import { sb, q, qAll, seePeople } from './state.js';
 import { todayISO, addDays, daysAgo } from './ui.js';
+import { habitWeek } from './habits.js';
 
 export const weekStart = (iso = todayISO()) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
 const dayOf = (ts) => new Date(ts).toLocaleDateString('en-CA');
@@ -12,18 +13,20 @@ export async function loadData(clientId) {
   const since = addDays(todayISO(), -120);
   const recent = addDays(todayISO(), -35);
   const own = (b, col = 'client_id') => (clientId ? b.eq(col, clientId) : b);
-  const [people, workouts, items, logs, checkins, msgs, foods, plans, meals] = await Promise.all([
+  const [people, workouts, items, logs, checkins, msgs, habits, ticks, foods, plans, meals] = await Promise.all([
     clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')).then(seePeople),
     qAll(() => own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21))).order('id')),
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
+    qAll(() => own(sb.from('habits').select('id, client_id, name, target, position, created_at').is('archived_at', null)).order('position').order('id')),
+    qAll(() => own(sb.from('habit_logs').select('habit_id, client_id, day, done_at').gte('day', addDays(todayISO(), clientId ? -60 : -14))).order('day').order('habit_id')),
     // Only Ania's advice needs these.
     ...(clientId ? [] : [q(sb.from('food_details').select('client_id, updated_at')), q(sb.from('nutrition_plans').select('client_id, updated_at')),
       qAll(() => sb.from('meal_logs').select('client_id, day').gte('day', addDays(todayISO(), -3)).order('id'))]),
   ]);
-  return { people, workouts, items, logs, checkins, msgs, foods, plans, meals };
+  return { people, workouts, items, logs, checkins, msgs, habits, ticks, foods, plans, meals };
 }
 
 // Volume (kg × reps) between two dates, inclusive.
@@ -31,7 +34,7 @@ const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_a
   .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
 
 // Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
-const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, )/;
+const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
 const AUTO_CLIENT = /^Finished .+! \d+ sets/;
 // Sent by the food details page; "Do these next" already asks Ania to look at them.
 const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;
@@ -85,7 +88,8 @@ export function computeClient(p, data) {
   const lastCi = cis[0];
   const ciAge = lastCi ? daysAgo(lastCi.created_at) : null;
   const lastFromClient = msgs.find((m) => m.sender_id === p.id);
-  const lastActive = maxTs(logs[0]?.done_at, lastFromClient?.created_at, lastCi?.created_at, ws.map((w) => w.completed_at).filter(Boolean).sort().pop());
+  const ticks = data.ticks.filter((l) => l.client_id === p.id);
+  const lastActive = maxTs(logs[0]?.done_at, ...ticks.map((l) => l.done_at), lastFromClient?.created_at, lastCi?.created_at, ws.map((w) => w.completed_at).filter(Boolean).sort().pop());
   const idle = lastActive ? daysAgo(lastActive) : null;
   const parts = [
     { key: 'workouts', label: 'Workouts done', w: 0.5, v: due.length ? done.length / due.length : null, detail: due.length ? `${done.length} of ${due.length}` : 'none planned' },
@@ -144,7 +148,11 @@ export function computeClient(p, data) {
   const foodNext = !food ? null : !plan ? 'plan' : new Date(food.updated_at) > new Date(plan.updated_at) ? 'check'
     : daysAgo(plan.updated_at) >= 4 && !data.meals.some((m) => m.client_id === p.id) ? 'quiet' : null;
 
-  return { p, foodNext, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
+  // The habit that needs a word from Ania: due at least 4 times in the last 7 days and done less than half of them.
+  const habitSlip = habitWeek(data.habits.filter((h) => h.client_id === p.id), ticks).filter((x) => x.of >= 4 && x.done / x.of < 0.5)
+    .sort((a, b) => a.done / a.of - b.done / b.of)[0] || null;
+
+  return { p, foodNext, habitSlip, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
     upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
 }
 
@@ -175,6 +183,7 @@ export function coachInsights(stats) {
     if (s.foodNext === 'check') out.push({ rank: 1, tone: 'risk', icon: 'bowl', who: p, title: `${n} changed the food details`, detail: 'Check that the nutrition plan is still safe', action: { label: 'Check', href: `#/coach/client/${p.id}/food` } });
     if (s.foodNext === 'plan') out.push({ rank: 3, tone: 'plan', icon: 'bowl', who: p, title: `Plan ${n}’s food`, detail: 'The food details are in', action: { label: 'Plan', href: `#/coach/client/${p.id}/food/edit` } });
     if (s.foodNext === 'quiet') out.push({ rank: 5, tone: 'plan', icon: 'bowl', who: p, title: `${n} hasn’t logged meals lately`, detail: 'Nothing for 3 days', action: { label: 'Ask', href: chat(p.id, `Hi ${n}, how is the food plan going? If something in it doesn’t suit you, tell me and we’ll change it.`) } });
+    if (s.habitSlip && !(s.idle >= 5)) { const { h, done, of } = s.habitSlip; out.push({ rank: 4, tone: 'plan', icon: 'bell', who: p, title: `${n} is slipping on ${h.name}`, detail: `Done on ${done} of the last ${of} days`, action: { label: 'Nudge', href: chat(p.id, `Hi ${n}, how is “${h.name}” going? If the goal is too much right now, tell me and we’ll make it smaller.`) } }); }
     if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, detail: 'Nothing scheduled for the next 7 days', action: { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
     for (const pb of s.pbs.slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${setText(pb)} (+${pb.gain})`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${setText(pb)}! That’s ${pb.gain} more than before. So proud of you 💪`) } });
     if (s.plateau) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: `Wants to ${s.way === 'down' ? 'lose' : 'gain'} · same for 3 check-ins`, action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });

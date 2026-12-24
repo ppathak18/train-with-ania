@@ -175,6 +175,7 @@ export const icon = {
   dumbbell: own('dumbbell'),
   chev: (o) => svg('<path d="M9 5l7 7-7 7"/>', { size: 14, w: 3, ...o }),
   back: (o) => svg('<path d="M15 5l-7 7 7 7"/>', { size: 22, w: 2.6, ...o }),
+  share: (o) => svg('<path d="M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1"/>', o),
   plus: (o) => svg('<path d="M12 5v14M5 12h14"/>', o),
   check: (o) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', { size: 16, w: 3.2, ...o }),
   up: (o) => svg('<path d="M12 19V5M6 11l6-6 6 6"/>', { size: 18, w: 2.6, ...o }),
@@ -286,7 +287,7 @@ export function bars(values, { labels = [], label = 'Chart', height = 96, unit =
   const max = Math.max(1, ...values);
   return html`<div role="img" aria-label="${label}: ${values.map((v, i) => `${labels[i] || ''} ${v}${unit}`).join(', ')}" style="display:flex;align-items:flex-end;gap:6px;height:${height + 18}px">
     ${values.map((v, i) => html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%">
-      <div style="width:100%;border-radius:8px;height:${Math.max(4, Math.round((v / max) * height))}px;background:${i === values.length - 1 ? 'var(--green)' : 'rgba(255,255,255,.28)'}"></div>
+      <div class="bar" style="width:100%;border-radius:8px;height:${Math.max(4, Math.round((v / max) * height))}px;background:${i === values.length - 1 ? 'var(--green)' : 'rgba(255,255,255,.28)'}"></div>
       <span style="font-size:12px;color:var(--muted);height:14px">${labels[i] || ''}</span></div>`)}</div>`;
 }
 
@@ -298,6 +299,23 @@ export function insightRows(list, { showWho = false } = {}) {
       <div class="grow"><div class="t" style="font-weight:500;font-size:16px;line-height:21px">${i.title}</div><div class="s" style="font-size:14px;line-height:19px">${i.detail}</div></div>
       ${i.action ? html`<a class="chip" href="${i.action.href}" style="background:${toneStyle[i.tone][0]};color:${toneStyle[i.tone][1]}">${i.action.label}</a>` : ''}
     </div>`)}</div>`;
+}
+
+// Numbers marked data-up count up once. Screen readers and anyone who prefers less motion get the final number at once.
+export function countUp(root = document) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const el of root.querySelectorAll('[data-up]')) {
+    const final = el.textContent, m = final.match(/\d+(\.\d+)?/);
+    if (!m || !Number(m[0])) continue;
+    const digits = (m[1] || '').length ? 1 : 0, t0 = performance.now();
+    el.setAttribute('aria-label', final);
+    const step = (now) => {
+      const x = Math.min(1, (now - t0) / 800);
+      el.textContent = x < 1 ? final.replace(m[0], (Number(m[0]) * (1 - (1 - x) ** 3)).toFixed(digits)) : final;
+      if (x < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
 }
 
 export function confetti() {

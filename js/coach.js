@@ -6,9 +6,11 @@ import { progressBlocks } from './client.js';
 import { signout } from './main.js';
 import { pushAsk, fillAsk, askHandlers, pushCard, pushHandlers, fillPush } from './push.js';
 import { pictureCard, pictureHandlers } from './account.js';
-import { libraryRoute, loadLibrary } from './library.js';
+import { libraryRoute, loadLibrary, same } from './library.js';
 import { foodCard, clientFood, editPlan } from './nutrition.js';
 import { itemsEditor, copyItems } from './items.js';
+import { scoreText } from './words.js';
+import { habitCard, habitsPage } from './habits.js';
 import { aiOn, draftInto, spark, workoutDraft, workoutDraftHandler, summaryCard, summaryHandler } from './ai.js';
 import { programsRoute, startPage, programCard, clientPrograms, stopProgram } from './programs.js';
 
@@ -37,6 +39,7 @@ export async function route(parts) {
   if (a === 'client' && c === 'new') return builder(b);
   if (a === 'client' && c === 'program') return startPage(b, d);
   if (a === 'client' && c === 'food') return d === 'edit' ? editPlan(b) : clientFood(b);
+  if (a === 'client' && c === 'habits') return habitsPage(b);
   if (a === 'client') return clientPage(b);
   if (a === 'workout') return c === 'edit' ? builder(null, b) : workoutPage(b);
   if (a === 'checkin') return checkinPage(b);
@@ -168,7 +171,8 @@ async function clientPage(id) {
   const { mount, go } = openPage();
   const all = await loadData();
   const p = all.people.find((x) => x.id === id) || await q(sb.from('profiles').select('*').eq('id', id).single());
-  const data = { ...all, workouts: all.workouts.filter((w) => w.client_id === id), logs: all.logs.filter((l) => l.client_id === id), checkins: all.checkins.filter((c) => c.client_id === id), msgs: all.msgs.filter((m) => m.client_id === id) };
+  const data = { ...all, workouts: all.workouts.filter((w) => w.client_id === id), logs: all.logs.filter((l) => l.client_id === id), checkins: all.checkins.filter((c) => c.client_id === id), msgs: all.msgs.filter((m) => m.client_id === id),
+    habits: all.habits.filter((h) => h.client_id === id), ticks: all.ticks.filter((l) => l.client_id === id) };
   const s = computeClient(p, data);
   const b = scoreBand(s.score);
   const ins = coachInsights([s]);
@@ -188,11 +192,12 @@ async function clientPage(id) {
     </div>
     ${programCard(id, programs)}
     ${food}
+    ${habitCard(id, first, data.habits, data.ticks)}
 
     <section class="card pad" style="display:flex;flex-direction:column;gap:14px" aria-label="Score">
       <div style="display:flex;align-items:center;gap:16px">${scoreRing(s, 84)}
         <div class="grow"><div class="t" style="font-weight:500;color:${b.color}">${b.label}</div>
-        <div class="s">${s.score == null ? 'A score appears after their first planned week.' : 'Last 2 weeks. Tap the advice below to act.'}</div></div></div>
+        <div class="s">${scoreText(s)}</div></div></div>
       ${s.parts.map((x) => html`<div style="display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center">
         <span class="xs" style="font-weight:500">${x.label}</span>
         <div class="band"><span style="width:${x.v == null ? 0 : Math.round(x.v * 100)}%;background:${x.v == null ? '#6C777C' : x.v >= 0.8 ? '#5DCE40' : x.v >= 0.5 ? '#F5C65B' : '#FF8A8A'}"></span></div>
@@ -271,7 +276,9 @@ async function builder(clientId, editId) {
         if (old) {
           // New exercises get their id here, so saving again after a lost connection can't add them twice.
           clean.forEach((it) => { it.id ||= crypto.randomUUID(); });
-          await q(sb.from('workout_items').upsert(rows.map((r, i) => ({ id: clean[i].id, workout_id: editId, ...r }))));
+          // A client's swap is forgotten only when Ania chooses another exercise herself.
+          const was = (id) => old.workout_items.find((x) => x.id === id);
+          await q(sb.from('workout_items').upsert(rows.map((r, i) => ({ id: clean[i].id, workout_id: editId, ...r, swapped_from: same(was(clean[i].id)?.exercise, r.exercise) ? was(clean[i].id).swapped_from ?? null : null }))));
           const dropped = old.workout_items.map((x) => x.id).filter((x) => !clean.some((it) => it.id === x));
           if (dropped.length) await q(sb.from('workout_items').delete().in('id', dropped));
           await q(sb.from('workouts').update({ title: d.title.trim(), scheduled_on: d.scheduled_on, note: d.note.trim() || null }).eq('id', editId));
@@ -298,7 +305,7 @@ async function workoutPage(id) {
     <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)} · ${w.completed_at ? 'Finished ' + fmtDay(w.completed_at) + ' ' + fmtTime(w.completed_at) : 'Not finished'}</div><h1 class="sm">${w.title}</h1></div>
     ${w.note ? html`<div class="note">${w.note}</div>` : ''}
     ${w.workout_items.sort((a, b) => a.position - b.position).map((it) => { const ls = logs.filter((l) => l.item_id === it.id); return html`
-      <div class="card pad"><div class="t" style="font-weight:500">${it.exercise}</div><div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
+      <div class="card pad"><div class="t" style="font-weight:500">${it.exercise}</div>${it.swapped_from ? html`<div class="s" style="color:#F5C65B">Swapped by the client. You planned ${it.swapped_from}.</div>` : ''}<div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
       <div class="xs" style="margin-top:6px">${ls.length ? 'Logged: ' + ls.map((l) => `${l.kg ?? '–'} kg × ${l.reps ?? '–'}`).join(', ') : 'Nothing logged'}</div></div>`; })}
     ${w.completed_at ? '' : html`<a class="btn primary" href="#/coach/workout/${id}/edit">Edit workout</a>`}
     <button class="btn danger" data-act="del">Delete workout</button>
