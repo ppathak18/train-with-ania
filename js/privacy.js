@@ -9,7 +9,7 @@ import { forgetAll } from './offline.js';
 const OWNER = { name: '', address: '', email: '' };
 // Change this when the notice changes in a way people must agree to again.
 export const NOTICE_VERSION = '2026-12';
-const UPDATED = '24 December 2026';
+const UPDATED = '25 December 2026';
 
 const me = () => state.profile;
 export const needsConsent = (p) => p.role === 'client' && (!p.consent_health_at || p.consent_version !== NOTICE_VERSION);
@@ -25,7 +25,7 @@ const sections = () => [
     <li><b>Progress photos:</b> only if you agree and add them.</li>
     <li><b>Profile picture:</b> only if you add one. Only you and Ania see it.</li>
     <li><b>Notifications:</b> only if you turn them on, your phone’s notification address and time zone. Signing out removes them.</li>
-    <li><b>Messages</b> between you and Ania, and Ania’s own coaching notes about you.</li></ul>`],
+    <li><b>Messages</b> between you and Ania, with any photos you send each other there, and Ania’s own coaching notes about you.</li></ul>`],
   ['Why', html`<p>To plan your training and, if you want, your food, follow your progress and answer you. Health details, food details and photos are used only because you agree to it. The app shows no adverts, does not track you for marketing and does not sell your data.</p>`],
   ['Who can see it', html`<p>You and Ania. Other clients never can. Whoever looks after the app for Ania can also reach the data when they need to fix a problem.</p>
     <p>These companies help run the app:</p><ul>
@@ -37,11 +37,11 @@ const sections = () => [
     <p>Some of these companies are based outside the EU or use suppliers there. If you and Ania also chat on WhatsApp, WhatsApp’s own privacy terms apply.</p>`],
   ['AI help', html`<p>AI help is optional and off until you allow it. If you do, Claude, an AI made by Anthropic, can read your answers to the welcome questions (such as your goal, height, weight and injuries), workouts, check-ins and recent messages when Ania asks it for a summary or a draft. Ania reads and changes every draft herself, and the AI makes no decisions about you.</p>
     <p>If you ask it to estimate the calories in a food, or track food with a photo, it reads what you wrote and the photo of that food. You see the numbers straight away, and they are only a rough guess. The app keeps the photo only if you add the food to your day.</p>
-    <p>Progress photos, Ania’s private notes, your food details, your email and your phone number are never sent. Your name isn’t added either, but it can appear in messages you wrote. Anthropic can keep what it receives for about 30 days, and longer if the law or its safety rules require it. The app counts AI requests for two days to limit them. You can switch AI help off at any time under Your details.</p>`],
+    <p>Progress photos, photos in your messages, Ania’s private notes, your food details, your email and your phone number are never sent. Your name isn’t added either, but it can appear in messages you wrote. Anthropic can keep what it receives for about 30 days, and longer if the law or its safety rules require it. The app counts AI requests for two days to limit them. You can switch AI help off at any time under Your details.</p>`],
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, food, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>
     <li><b>See or correct it:</b> most of it is in the app under Your details. Ask Ania for a copy of everything.</li>
-    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the photos you sent. You can remove your profile picture under Your details.</li>
+    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the progress photos you sent. To delete a photo you sent in a message, open it there. You can remove your profile picture under Your details.</li>
     <li><b>AI help:</b> say yes or no at any time under Your details. Your coaching works without it.</li>
     <li><b>Food:</b> optional. Delete your food details at any time under Food, and your nutrition plan, logged meals and meal photos go too.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>
@@ -126,7 +126,7 @@ export async function toggleAi() {
 export function deletePage() {
   mount(html`<div class="page notabs">${back(needsConsent(me()) ? '#/' : '#/me/profile', needsConsent(me()) ? 'Back' : 'Your details')}
     <div><h1 class="sm">Delete my account</h1><p class="s" style="margin:6px 0 0">This can’t be undone. Ania won’t be able to bring it back.</p></div>
-    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details, profile picture and sign-in</li><li>Workouts, logged sets, habits and personal bests</li><li>Check-ins, measurements and photos</li><li>Food details, nutrition plan, logged meals and their photos</li><li>All messages with Ania, and her notes about you</li></ul></section></div>
+    <div class="card pad legal"><section><h2>What gets deleted</h2><ul><li>Your details, profile picture and sign-in</li><li>Workouts, logged sets, habits and personal bests</li><li>Check-ins, measurements and photos</li><li>Food details, nutrition plan, logged meals and their photos</li><li>All messages with Ania and the photos in them, and her notes about you</li></ul></section></div>
     <form data-form="del" style="display:flex;flex-direction:column;gap:14px">
       <label class="field"><span>Type DELETE to confirm</span><input class="in" name="word" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
       <p class="err" id="err" role="alert"></p>
@@ -140,6 +140,7 @@ export function deletePage() {
       try {
         await removePhotos();
         await emptyFolder('meals', id);
+        await emptyFolder('chat', id);
         await removePicture();
         await q(sb.rpc('delete_my_account'));
       } catch (e) { err.textContent = `Your account is still here. ${e.message}`; return; }

@@ -35,7 +35,7 @@ async function listPage() {
   const { mount } = openPage();
   const ps = await q(sb.from('programs').select('*, program_days(week, day), client_programs(starts_on, ends_on)').order('name'));
   const t = todayISO();
-  mount(html`<div class="page notabs">${back('#/coach/settings', 'Settings')}
+  mount(html`<div class="page notabs">${back('#/coach/plan', 'Plan')}
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 4px"><h1 class="sm">Programs</h1>
       <a href="#/coach/programs/new" class="chip light" style="height:44px;padding:0 18px">${icon.plus({ size: 16 })}&nbsp;New</a></div>
     ${ps.length ? html`<div class="card">${ps.map((p) => { const on = p.client_programs.filter((c) => c.ends_on >= t).length; return html`

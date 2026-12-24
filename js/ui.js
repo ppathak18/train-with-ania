@@ -307,6 +307,12 @@ export function insightRows(list, { showWho = false, tap = false } = {}) {
     </div>`)}</div>`;
 }
 
+// Ania's list: one row per client. The main task has the button, the others are small links under it.
+export const clientTasks = (list) => html`<div class="card">${list.map((i) => html`
+  <div class="row ins tasks">${avatar(i.who.full_name, i.who.id, 40)}<div class="grow"><div class="t">${i.title}</div><div class="s">${i.detail}</div></div>
+    ${i.action ? html`<a class="chip" href="${i.action.href}" style="background:${toneStyle[i.tone][0]};color:${toneStyle[i.tone][1]}">${i.action.label}</a>` : ''}
+    ${i.also.length ? html`<div class="also">${i.also.map((x) => html`<a class="chip" href="${x.action.href}" aria-label="${x.title}. ${x.detail}">${x.short}</a>`)}</div>` : ''}</div>`)}</div>`;
+
 // Numbers marked data-up count up once. Screen readers and anyone who prefers less motion get the final number at once.
 export function countUp(root = document) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

@@ -21,7 +21,7 @@ export async function loadData(clientId) {
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
-    qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
+    qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body, photo_path').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('habits').select('id, client_id, name, target, position, created_at').is('archived_at', null)).order('position').order('id')),
     qAll(() => own(sb.from('habit_logs').select('habit_id, client_id, day, done_at').gte('day', addDays(todayISO(), clientId ? -60 : -14))).order('day').order('habit_id')),
     // Only Ania's advice needs these.
@@ -36,7 +36,7 @@ const volume = (logs, from, to) => logs.filter((l) => { const d = dayOf(l.done_a
   .reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
 
 // Messages the app writes by itself. They don't answer a client's question, and "Finished …" isn't one.
-const AUTO_COACH = /^(New workout for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
+const AUTO_COACH = /^(New workouts? for [^:]+: |I changed your workout for [^:]+: |Your new program is ready: |I reviewed your check-in: |Your nutrition plan is (ready|updated)\. |About your meal on [^,]+, |Your daily habits are ready: |I changed your daily habits: )/;
 // The same messages as a title, the rest of the text, an icon and the page they are about. Null for a normal message.
 const NOTE_KINDS = [[/^(New workout|I changed your workout)/, 'dumbbell', '#/me/workouts'], [/^Your new program/, 'today', '#/me'], [/^I reviewed/, 'clip', '#/me/progress'], [/daily habits/, 'check', '#/me'], [/^(Your nutrition|About your meal)/, 'bowl', '#/me/food']];
 export function autoNote(body) {
@@ -45,6 +45,8 @@ export function autoNote(body) {
   const cut = /^Your nutrition/.test(body) ? body.indexOf('. ') : body.indexOf(': ');
   return cut < 0 ? { title: body, text: '', icon, href } : { title: body.slice(0, cut), text: body.slice(cut + 2), icon, href };
 }
+// What a photo without words says in lists and notifications.
+export const PHOTO = 'Sent a photo';
 const AUTO_CLIENT = /^Finished .+! \d+ sets/;
 // Sent by the food details page; "Do these next" already asks Ania to look at them.
 const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;
@@ -55,7 +57,7 @@ export function waitingFor(clientId, msgs) {
   let finished = null;
   for (const m of msgs) {
     if (m.sender_id !== clientId) { if (AUTO_COACH.test(m.body)) continue; break; }
-    if (JUST_THANKS.test(m.body.trim()) || FOOD_NOTE.test(m.body)) continue;
+    if ((!m.photo_path && JUST_THANKS.test(m.body.trim())) || FOOD_NOTE.test(m.body)) continue;
     if (!AUTO_CLIENT.test(m.body)) return m;
     finished ||= m;
   }
@@ -180,7 +182,7 @@ export function computeClient(p, data) {
     if ((way === 'down' && diff >= 1.5) || (way === 'up' && diff <= -1.5)) concerns.push({ key: 'weight', text: `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} kg in ${Math.round(days(then))} days, wants to ${way === 'down' ? 'lose' : 'gain'}` });
   }
 
-  return { p, wrote, concerns, foodNext, habitSlip, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
+  return { p, wrote, repeat: repeatWeek(ws), concerns, foodNext, habitSlip, score, parts, idle, lastActive, weekDone, weekPlanned, streak, volNow, volPrev, pbs, sinceStart, nowW, startW, way, plateau,
     upcoming, missed, pendingCheckins, unanswered, lastCi, ciAge, totalDone: ws.filter((w) => w.completed_at).length, isNew };
 }
 
@@ -203,26 +205,26 @@ export function coachInsights(stats) {
     // Once Ania has written, a task rests for 3 days. It comes back if nothing changed.
     const resting = Boolean(s.wrote) && daysAgo(s.wrote) < 3;
     if (!p.onboarded_at) {
-      if (daysAgo(p.created_at) >= 2 && !resting) out.push({ rank: 5, tone: 'plan', icon: 'clip', who: p, title: `${n} hasn’t filled in the welcome form`, detail: `Joined ${daysAgo(p.created_at)} days ago`, action: { label: 'Remind', href: chat(p.id, `Hi ${n}! Welcome aboard. When you get a minute, please fill in the short form in the app so I can plan your training.`) } });
+      if (daysAgo(p.created_at) >= 2 && !resting) out.push({ rank: 5, tone: 'plan', icon: 'clip', who: p, title: `${n} hasn’t filled in the welcome form`, short: 'Welcome form', detail: `Joined ${daysAgo(p.created_at)} days ago`, action: { label: 'Remind', href: chat(p.id, `Hi ${n}! Welcome aboard. When you get a minute, please fill in the short form in the app so I can plan your training.`) } });
       continue;
     }
     for (const c of s.pendingCheckins) {
       const age = daysAgo(c.created_at), worry = c === s.lastCi ? s.concerns.filter((x) => ['low', 'plan', 'weight'].includes(x.key)).map((x) => x.text).join(' · ') : '';
-      out.push({ rank: worry || age >= 2 ? 1 : 3, tone: worry ? 'risk' : 'plan', icon: 'clip', who: p, title: `Review ${n}’s check-in`, detail: worry || (age ? `Waiting ${age} day${age > 1 ? 's' : ''}` : 'Sent today'), action: { label: 'Review', href: `#/coach/checkin/${c.id}` } });
+      out.push({ rank: worry || age >= 2 ? 1 : 3, tone: worry ? 'risk' : 'plan', icon: 'clip', who: p, title: `Review ${n}’s check-in`, short: 'Review check-in', detail: worry || (age ? `Waiting ${age} day${age > 1 ? 's' : ''}` : 'Sent today'), action: { label: 'Review', href: `#/coach/checkin/${c.id}` } });
     }
-    if (s.unanswered && daysAgo(s.unanswered.created_at) >= 0) out.push({ rank: 2, tone: 'plan', icon: 'chat', who: p, title: `${n} is waiting for a reply`, detail: `“${s.unanswered.body.slice(0, 60)}${s.unanswered.body.length > 60 ? '…' : ''}”`, action: { label: 'Reply', href: `#/coach/chat/${p.id}` } });
+    if (s.unanswered && daysAgo(s.unanswered.created_at) >= 0) out.push({ rank: 2, tone: 'plan', icon: 'chat', who: p, title: `${n} is waiting for a reply`, short: 'Reply', detail: s.unanswered.body === PHOTO ? PHOTO : `“${s.unanswered.body.slice(0, 60)}${s.unanswered.body.length > 60 ? '…' : ''}”`, action: { label: 'Reply', href: `#/coach/chat/${p.id}` } });
     if (resting) { /* she is already in touch */ }
-    else if (why('quiet')) out.push({ rank: 1, tone: 'risk', icon: 'bell', who: p, title: `${n} has gone quiet`, detail: `${why('quiet')}${after(s.wrote, s.lastActive) ? ` · you wrote ${ago(daysAgo(s.wrote))}` : ''}`, action: { label: 'Nudge', href: chat(p.id, `Hey ${n}, missing you! How are things going? Even a 20-minute session this week keeps the momentum going. Want me to make it easier?`) } });
-    else if (why('missed')) out.push({ rank: 1, tone: 'risk', icon: 'today', who: p, title: `${n} is missing workouts`, detail: why('missed'), action: { label: 'Ask', href: chat(p.id, `Hi ${n}, I saw a few workouts didn’t happen this week. No stress! Shall I move them, or make them shorter?`) } });
-    else if (s.score != null && s.score < 50) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is falling behind`, detail: `Score ${s.score} · ${s.parts[0].detail} workouts in 2 weeks`, action: { label: 'Check in', href: chat(p.id, `Hi ${n}, I noticed the last two weeks have been tough to fit in. What’s getting in the way? Let’s adjust the plan together.`) } });
-    if (s.foodNext === 'check') out.push({ rank: 1, tone: 'risk', icon: 'bowl', who: p, title: `${n} changed the food details`, detail: 'Check that the nutrition plan is still safe', action: { label: 'Check', href: `#/coach/client/${p.id}/food` } });
-    if (s.foodNext === 'plan') out.push({ rank: 3, tone: 'plan', icon: 'bowl', who: p, title: `Plan ${n}’s food`, detail: 'The food details are in', action: { label: 'Plan', href: `#/coach/client/${p.id}/food/edit` } });
-    if (s.foodNext === 'quiet' && !resting) out.push({ rank: 5, tone: 'plan', icon: 'bowl', who: p, title: `${n} hasn’t logged meals lately`, detail: 'Nothing for 3 days', action: { label: 'Ask', href: chat(p.id, `Hi ${n}, how is the food plan going? If something in it doesn’t suit you, tell me and we’ll change it.`) } });
-    if (s.habitSlip && !(s.idle >= 5) && !resting) { const { h, done, of } = s.habitSlip; out.push({ rank: 4, tone: 'plan', icon: 'bell', who: p, title: `${n} is slipping on ${h.name}`, detail: `Done on ${done} of the last ${of} days`, action: { label: 'Nudge', href: chat(p.id, `Hi ${n}, how is “${h.name}” going? If the goal is too much right now, tell me and we’ll make it smaller.`) } }); }
-    if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, detail: 'Nothing scheduled for the next 7 days', action: { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
-    for (const pb of s.pbs.filter((x) => !after(s.wrote, x.at)).slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, detail: `${pb.exercise}: ${setText(pb)} (+${pb.gain})`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${setText(pb)}! That’s ${pb.gain} more than before. So proud of you 💪`) } });
-    if (s.plateau && !after(s.wrote, s.lastCi.created_at)) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, detail: `Wants to ${s.way === 'down' ? 'lose' : 'gain'} · same for 3 check-ins`, action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });
-    if (s.streak >= 4 && s.streak % 4 === 0 && s.weekDone > 0 && !(s.wrote && dayOf(s.wrote) >= weekStart())) out.push({ rank: 5, tone: 'win', icon: 'flame', who: p, title: `${n} is on a ${s.streak}-week streak`, detail: 'Trained every week', action: { label: 'Celebrate', href: chat(p.id, `${s.streak} weeks in a row, ${n}! That consistency is what changes everything.`) } });
+    else if (why('quiet')) out.push({ rank: 1, tone: 'risk', icon: 'bell', who: p, title: `${n} has gone quiet`, short: 'Gone quiet', detail: `${why('quiet')}${after(s.wrote, s.lastActive) ? ` · you wrote ${ago(daysAgo(s.wrote))}` : ''}`, action: { label: 'Nudge', href: chat(p.id, `Hey ${n}, missing you! How are things going? Even a 20-minute session this week keeps the momentum going. Want me to make it easier?`) } });
+    else if (why('missed')) out.push({ rank: 1, tone: 'risk', icon: 'today', who: p, title: `${n} is missing workouts`, short: 'Missed workouts', detail: why('missed'), action: { label: 'Ask', href: chat(p.id, `Hi ${n}, I saw a few workouts didn’t happen this week. No stress! Shall I move them, or make them shorter?`) } });
+    else if (s.score != null && s.score < 50) out.push({ rank: 2, tone: 'risk', icon: 'bell', who: p, title: `${n} is falling behind`, short: 'Falling behind', detail: `Score ${s.score} · ${s.parts[0].detail} workouts in 2 weeks`, action: { label: 'Check in', href: chat(p.id, `Hi ${n}, I noticed the last two weeks have been tough to fit in. What’s getting in the way? Let’s adjust the plan together.`) } });
+    if (s.foodNext === 'check') out.push({ rank: 1, tone: 'risk', icon: 'bowl', who: p, title: `${n} changed the food details`, short: 'Check food details', detail: 'Check that the nutrition plan is still safe', action: { label: 'Check', href: `#/coach/client/${p.id}/food` } });
+    if (s.foodNext === 'plan') out.push({ rank: 3, tone: 'plan', icon: 'bowl', who: p, title: `Plan ${n}’s food`, short: 'Plan food', detail: 'The food details are in', action: { label: 'Plan', href: `#/coach/client/${p.id}/food/edit` } });
+    if (s.foodNext === 'quiet' && !resting) out.push({ rank: 5, tone: 'plan', icon: 'bowl', who: p, title: `${n} hasn’t logged meals lately`, short: 'No meals logged', detail: 'Nothing for 3 days', action: { label: 'Ask', href: chat(p.id, `Hi ${n}, how is the food plan going? If something in it doesn’t suit you, tell me and we’ll change it.`) } });
+    if (s.habitSlip && !(s.idle >= 5) && !resting) { const { h, done, of } = s.habitSlip; out.push({ rank: 4, tone: 'plan', icon: 'bell', who: p, title: `${n} is slipping on ${h.name}`, short: `Habit: ${h.name}`, detail: `Done on ${done} of the last ${of} days`, action: { label: 'Nudge', href: chat(p.id, `Hi ${n}, how is “${h.name}” going? If the goal is too much right now, tell me and we’ll make it smaller.`) } }); }
+    if (!s.upcoming.length) out.push({ rank: 3, tone: 'plan', icon: 'today', who: p, title: `Plan ${n}’s next workout`, short: 'Plan workouts', detail: 'Nothing scheduled for the next 7 days', action: s.repeat.from ? { label: 'Repeat', href: `#/coach/client/${p.id}/repeat/${s.repeat.week}` } : { label: 'Plan', href: `#/coach/client/${p.id}/new` } });
+    for (const pb of s.pbs.filter((x) => !after(s.wrote, x.at)).slice(0, 1)) out.push({ rank: 4, tone: 'win', icon: 'trophy', who: p, title: `${n} set a new best`, short: 'New best', detail: `${pb.exercise}: ${setText(pb)} (+${pb.gain})`, action: { label: 'Celebrate', href: chat(p.id, `New personal best on ${pb.exercise}: ${setText(pb)}! That’s ${pb.gain} more than before. So proud of you 💪`) } });
+    if (s.plateau && !after(s.wrote, s.lastCi.created_at)) out.push({ rank: 4, tone: 'plan', icon: 'trend', who: p, title: `${n}’s weight is flat`, short: 'Weight is flat', detail: `Wants to ${s.way === 'down' ? 'lose' : 'gain'} · same for 3 check-ins`, action: { label: 'Review plan', href: `#/coach/client/${p.id}` } });
+    if (s.streak >= 4 && s.streak % 4 === 0 && s.weekDone > 0 && !(s.wrote && dayOf(s.wrote) >= weekStart())) out.push({ rank: 5, tone: 'win', icon: 'flame', who: p, title: `${n} is on a ${s.streak}-week streak`, short: `${s.streak}-week streak`, detail: 'Trained every week', action: { label: 'Celebrate', href: chat(p.id, `${s.streak} weeks in a row, ${n}! That consistency is what changes everything.`) } });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }
@@ -240,4 +242,39 @@ export function clientInsights(s) {
   if (s.sinceStart && s.nowW != null && (wanted || !s.way)) out.push({ tone: wanted ? 'win' : 'plan', icon: 'scale', title: `${s.sinceStart < 0 ? 'Down' : 'Up'} ${Math.abs(s.sinceStart)} kg since you started`, detail: `From ${s.startW} kg to ${s.nowW} kg`, action: { label: 'Progress', href: '#/me/progress' } });
   if (left === 1) out.push({ tone: 'plan', icon: 'flame', title: 'One more workout to complete your week', detail: s.streak ? `Keep your ${s.streak}-week streak going` : 'Start a streak this week' });
   return out;
+}
+
+// One entry per client: the most urgent task first, the rest under it.
+export function byClient(ins) {
+  const people = new Map();
+  for (const i of ins) people.has(i.who.id) ? people.get(i.who.id).also.push(i) : people.set(i.who.id, { ...i, also: [] });
+  return [...people.values()];
+}
+
+// Which week to plan next, and the latest earlier week that has workouts to repeat.
+export function repeatWeek(ws, week) {
+  const now = weekStart(), early = [1, 2, 3].includes(new Date().getDay());
+  week ||= early && !ws.some((w) => weekStart(w.scheduled_on) === now) ? now : addDays(now, 7);
+  const last = ws.map((w) => w.scheduled_on).filter((d) => d < week && d >= addDays(week, -35)).sort().pop();
+  return { week, from: last ? weekStart(last) : null };
+}
+
+// The load for next time, from what was really lifted. Only goes up when every planned set reached all its reps.
+// Loads it can't read ("red band", "20-25 kg") and timed sets stay as they are.
+export function nextLoad(item, logs) {
+  const load = item.load || '', same = (why) => ({ load, why });
+  if (!logs.length) return same('not done last time');
+  const reps = String(item.reps || '').match(/^\s*(\d+)(?:\s*[-–]\s*(\d+))?(?!\s*(?:\d|[-–]|s\b|sec|min|m\b))/i);
+  const m = load.match(/\d+(?:[.,]\d+)?(?=\s*kg)/i), planned = m ? Number(m[0].replace(',', '.')) : null;
+  if (!reps || (load.trim() && !m) || /\d\s*[-–]\s*\d/.test(load)) return same('as last time');
+  const sets = logs.filter((l) => Number(l.kg) > 0 && l.reps != null);
+  if (sets.length < item.sets) return same(sets.length ? 'not every set done' : 'as last time');
+  const low = +reps[1], top = +(reps[2] || reps[1]), used = Math.min(...sets.map((l) => Number(l.kg)));
+  const write = (kg) => (m ? load.replace(m[0], String(kg)) : `${kg} kg`);
+  if (sets.every((l) => l.reps >= top)) {
+    if (planned && used < planned) return { load: write(used), why: `lifted ${used} kg, not ${planned}` };
+    return { load: write(+(used + (used >= 20 ? 2.5 : used >= 10 ? 2 : 1)).toFixed(2)), why: `all reps done at ${used} kg` };
+  }
+  if (planned && used < planned) return { load: write(used), why: `lifted ${used} kg, not ${planned}` };
+  return same(sets.some((l) => l.reps < low) ? 'some reps were short' : 'reps still growing');
 }

@@ -1,5 +1,5 @@
-import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit } from './ui.js';
-import { loadData, computeClient, coachInsights, bandOf, weekStart } from './insights.js';
+import { html, raw, openPage, loading, toast, formData, num, icon, back, tabBar, avatar, fmtDay, fmtTime, ago, daysAgo, todayISO, addDays, dayOf, waNumber, longDate, ring, insightRows, emptyState, icon3d, mark, thisVisit, clientTasks } from './ui.js';
+import { loadData, computeClient, coachInsights, byClient, bandOf, weekStart } from './insights.js';
 import { sb, state, go, q, photoUrl, photoUrls, seePeople } from './state.js';
 import { chatView } from './chat.js';
 import { progressBlocks } from './client.js';
@@ -12,12 +12,14 @@ import { itemsEditor, copyItems } from './items.js';
 import { scoreText } from './words.js';
 import { habitCard, habitsPage } from './habits.js';
 import { aiOn, draftInto, spark, workoutDraft, workoutDraftHandler, summaryCard, summaryHandler } from './ai.js';
+import { planPage, repeatPage } from './plan.js';
 import { programsRoute, startPage, programCard, clientPrograms, stopProgram, injuryNote } from './programs.js';
 
 let badge = 0;
 const tabs = () => [
   { id: 'today', href: '#/coach', label: 'Today', icon: icon.today },
   { id: 'clients', href: '#/coach/clients', label: 'Clients', icon: icon.people },
+  { id: 'plan', href: '#/coach/plan', label: 'Plan', icon: icon.dumbbell },
   { id: 'messages', href: '#/coach/messages', label: 'Messages', icon: icon.chat, badge },
   { id: 'settings', href: '#/coach/settings', label: 'Settings', icon: icon.gear },
 ];
@@ -38,6 +40,8 @@ export async function route(parts) {
   if (!a) return today();
   if (a === 'clients') return clients();
   if (a === 'client' && c === 'new') return builder(b);
+  if (a === 'plan') return planPage(bar);
+  if (a === 'client' && c === 'repeat') return repeatPage(b, d);
   if (a === 'client' && c === 'program') return startPage(b, d);
   if (a === 'client' && c === 'food') return d === 'edit' ? editPlan(b) : clientFood(b);
   if (a === 'client' && c === 'habits') return habitsPage(b);
@@ -85,7 +89,7 @@ async function today() {
   const plannedThis = data.workouts.filter((w) => on.has(w.client_id) && w.scheduled_on >= ws0 && w.scheduled_on <= addDays(ws0, 6)).length;
   const delta = doneThis - doneLast;
   const todays = data.workouts.filter((w) => w.scheduled_on === t && (w.completed_at || on.has(w.client_id)));
-  const ins = coachInsights(stats);
+  const ins = byClient(coachInsights(stats));
   const name = Object.fromEntries(data.people.map((p) => [p.id, p]));
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -120,7 +124,7 @@ async function today() {
     </div>
 
     <div><h2 class="sh" style="display:flex;align-items:center;gap:6px">Do these next${ins.length ? ' · ' + ins.length : ''}</h2>
-      ${ins.length ? html`${insightRows(showAll ? ins : ins.slice(0, 6), { showWho: true })}
+      ${ins.length ? html`${clientTasks(showAll ? ins : ins.slice(0, 6))}
         ${ins.length > 6 ? html`<button class="link" data-act="more" style="display:block;margin:6px auto 0">${showAll ? 'Show fewer' : `Show all ${ins.length}`}</button>` : ''}`
       : emptyState('check', 'All caught up', 'Nothing needs you right now. Nice.')}
     </div>
@@ -426,8 +430,6 @@ async function settings() {
   const s = (await q(sb.from('settings').select('*').limit(1)))[0];
   const link = () => `${location.origin}${location.pathname}#/signup?code=${encodeURIComponent(s.join_code)}`;
   mount(html`<div class="page"><h1 style="padding:0 4px">Settings</h1>
-    <div class="card"><a class="row" href="#/coach/programs"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">Programs</div><div class="s">Plan weeks once, give them to any client</div></div>${chev()}</a>
-      <a class="row" href="#/coach/library"><span class="ic-wrap">${icon.dumbbell()}</span><div class="grow"><div class="t">Exercise library</div><div class="s">Your exercises and how-to videos</div></div>${chev()}</a></div>
     <div><h2 class="sh">Invite clients</h2><div class="card pad" style="display:flex;flex-direction:column;gap:12px">
       <p class="s" style="margin:0">Send this link to a new client. It fills in your join code for them.</p>
       <div class="in" id="link" style="display:flex;align-items:center;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--fill)">${link()}</div>

@@ -1,12 +1,14 @@
-import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark } from './ui.js';
-import { sb, state, q } from './state.js';
+import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, mark, shrinkImage } from './ui.js';
+import { sb, state, q, photoUrl, photoUrls } from './state.js';
+import { sheet } from './library.js';
 import { draftInto } from './ai.js';
-import { autoNote } from './insights.js';
+import { autoNote, PHOTO } from './insights.js';
 
 // One chat thread per client. Used by both the client and Ania.
 export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '', ai = false, face = clientId }) {
   const { mount } = openPage();
   const meId = state.profile.id;
+  let left = false, sending = false, photo = null, preview = null, viewer = null;
   const prefill = new URLSearchParams(location.hash.split('?')[1] || '').get('text') || '';
   const msgs = await q(sb.from('messages').select('*').eq('client_id', clientId).order('created_at', { ascending: false }).limit(300));
   msgs.reverse(); // newest 300, oldest first
@@ -21,6 +23,8 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       const inner = html`<span class="ic-wrap">${icon[note.icon]({ size: 20 })}</span><span class="grow"><span class="xs">${note.title}</span>${note.text ? html`<span class="autotext">${note.text}</span>` : ''}</span>`;
       return meId === clientId ? html`${when}<a class="msg auto ${side} ${fresh ? 'new' : ''}" href="${note.href}">${inner}</a>` : html`${when}<div class="msg auto ${side} ${fresh ? 'new' : ''}">${inner}</div>`;
     }
+    // Photos have a fixed size, so the thread doesn't jump while they load.
+    if (m.photo_path) return html`${when}<div class="msg pic ${side} ${fresh ? 'new' : ''}"><button type="button" data-act="open" data-id="${m.id}" aria-label="Open photo from ${side === 'me' ? 'you' : title}, ${fmtTime(m.created_at)}"><img data-chat="${m.photo_path}" alt=""></button>${m.body === PHOTO ? '' : html`<span>${m.body}</span>`}</div>`;
     return html`${when}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
   };
 
@@ -33,10 +37,33 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       ${msgs.length ? msgs.map((m, i) => bubble(m, msgs[i - 1])) : html`<div id="empty" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 0">${mark('chat', 72)}<p class="s">No messages yet. Say hello!</p></div>`}
     </div>
     <form data-form="send" class="composer glass">
+      <div class="topic" id="topic" hidden><img alt="Photo to send"><span class="s" id="topictext" role="status">Ready to send</span><button type="button" class="chip" data-act="unpick">Remove</button></div>
+      <label class="send cam">${icon.camera({ size: 22 })}<input type="file" accept="image/*" data-change="pick" id="pic" aria-label="Add a photo"></label>
       ${ai ? html`<button class="send aidraft" type="button" data-act="draft" aria-label="Draft a reply with AI">${icon.sparkle({ size: 20 })}</button>` : ''}
-      <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title}" id="box">${prefill}</textarea>
+      <textarea name="body" rows="1" aria-label="Message ${title}" placeholder="Message ${title.split(' ')[0]}" id="box">${prefill}</textarea>
       <button class="send" type="submit" aria-label="Send">${icon.up()}</button>
     </form>`, {
+    async pick(el) {
+      const f = el.files[0]; el.value = ''; if (!f || sending) return;
+      try { const b = await shrinkImage(f, 1400); if (!left) setPhoto(b); } catch (e) { toast(e.message); }
+    },
+    unpick() { if (!sending) { setPhoto(null); document.getElementById('pic').focus(); } },
+    async open(btn) {
+      const m = msgs.find((x) => x.id === btn.dataset.id), url = m && await photoUrl(m.photo_path, 'chat');
+      if (left) return;
+      if (!url) return toast('This photo can’t be opened right now.');
+      viewer = sheet(`Photo · ${fmtDay(m.created_at)}`, html`<img class="bigpic" src="${url}" alt="Photo from ${m.sender_id === meId ? 'you' : title}">${m.sender_id === meId ? html`<button type="button" class="btn danger" data-act="gone" data-id="${m.id}">Delete photo</button>` : ''}`);
+    },
+    async gone(btn) {
+      const m = msgs.find((x) => x.id === btn.dataset.id);
+      if (!m?.photo_path || !confirm('Delete this photo for both of you? This can’t be undone.')) return;
+      btn.disabled = true;
+      try {
+        await q(sb.storage.from('chat').remove([m.photo_path]));
+        Object.assign(m, await q(sb.rpc('remove_chat_photo', { p_id: m.id })));
+        viewer?.close(); if (!left) { redraw(); toast('Photo deleted'); }
+      } catch (e) { btn.disabled = false; toast(e.message); }
+    },
     // Whatever is typed already becomes the rough notes for the draft.
     async draft(btn) {
       if (btn.getAttribute('aria-busy') === 'true') return;
@@ -45,7 +72,9 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     },
     async send(f) {
       const box = f.body, body = box.value.trim();
-      if (!body || box.readOnly) return;
+      if (sending || box.readOnly) return;
+      if (photo) return sendPhoto(box, body);
+      if (!body) return;
       box.value = ''; box.style.height = '';
       try {
         const m = await q(sb.from('messages').insert({ client_id: clientId, sender_id: meId, body }).select().single());
@@ -56,7 +85,33 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
 
   const thread = document.getElementById('thread');
   const seen = new Set(msgs.map((m) => m.id));
-  let left = false;
+  function redraw() { thread.innerHTML = msgs.map((x, i) => String(bubble(x, msgs[i - 1]))).join(''); fill(); }
+  // Private photos need a link that works for an hour, so they are asked for together after the page is drawn.
+  async function fill() {
+    const imgs = [...thread.querySelectorAll('img[data-chat]:not([src])')]; if (!imgs.length) return;
+    const urls = await photoUrls(imgs.map((i) => i.dataset.chat), 'chat').catch(() => ({}));
+    for (const i of imgs) { const u = urls[i.dataset.chat]; i.loading = 'lazy'; if (u) i.src = u; i.parentNode.classList.toggle('lost', !u); }
+  }
+  function setPhoto(b) {
+    if (preview) URL.revokeObjectURL(preview);
+    photo = b; preview = b ? URL.createObjectURL(b) : null;
+    const t = document.getElementById('topic'); t.hidden = !b;
+    if (b) t.querySelector('img').src = preview; else t.querySelector('img').removeAttribute('src');
+  }
+  async function sendPhoto(box, body) {
+    const say = document.getElementById('topictext'), path = `${clientId}/${crypto.randomUUID()}.jpg`; let up = false;
+    sending = true; box.readOnly = true; bar.classList.add('busy'); say.textContent = 'Sending…';
+    try {
+      await q(sb.storage.from('chat').upload(path, photo, { contentType: 'image/jpeg' })); up = true;
+      const m = await q(sb.from('messages').insert({ client_id: clientId, sender_id: meId, body: body || PHOTO, photo_path: path }).select().single());
+      if (left) return;
+      setPhoto(null); box.value = ''; box.style.height = ''; add(m);
+    } catch (e) {
+      // Only when the database said no. After a lost connection the message may have arrived, and it needs its photo.
+      if (up && e.code) await sb.storage.from('chat').remove([path]).catch(() => {});
+      toast(e.message);
+    } finally { sending = false; box.readOnly = false; bar.classList.remove('busy'); say.textContent = 'Ready to send'; }
+  }
   function add(m) {
     if (seen.has(m.id)) return;
     seen.add(m.id);
@@ -68,14 +123,15 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     if (!prev || new Date(m.created_at) >= new Date(prev.created_at)) thread.insertAdjacentHTML('beforeend', String(bubble(m, prev, true)));
     else { // an earlier message that arrived late: put it in its place
       msgs.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-      thread.innerHTML = msgs.map((x, i) => String(bubble(x, msgs[i - 1]))).join('');
+      redraw();
     }
+    fill();
     if (near || m.sender_id === meId) window.scrollTo(0, document.body.scrollHeight);
     if (m.sender_id !== meId && !document.hidden) markRead();
   }
   const markRead = () => sb.from('messages').update({ read_at: new Date().toISOString() })
     .eq('client_id', clientId).neq('sender_id', meId).is('read_at', null).then(() => {});
-  markRead();
+  markRead(); fill();
   window.scrollTo(0, document.body.scrollHeight);
 
   const box = document.getElementById('box');
@@ -125,7 +181,7 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, (p) => add(p.new))
     .subscribe((status) => { if (status === 'SUBSCRIBED') catchUp(); });
   onLeave(() => {
-    left = true; clearInterval(poll);
+    left = true; clearInterval(poll); if (preview) URL.revokeObjectURL(preview);
     document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', catchUp);
     sb.removeChannel(ch);
   });

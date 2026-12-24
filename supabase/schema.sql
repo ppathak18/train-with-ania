@@ -160,6 +160,7 @@ create table public.messages (
   client_id uuid not null references public.profiles(id) on delete cascade,
   sender_id uuid not null references public.profiles(id) on delete cascade,
   body text not null check (length(body) between 1 and 4000),
+  photo_path text check (length(photo_path) <= 200),
   read_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -375,7 +376,7 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 -- Messages can't be rewritten or re-attributed: only "read" can change.
 revoke insert, update, delete on public.messages from authenticated;
-grant insert (client_id, sender_id, body) on public.messages to authenticated;
+grant insert (client_id, sender_id, body, photo_path) on public.messages to authenticated;
 grant update (read_at) on public.messages to authenticated;
 grant execute on function public.is_coach() to authenticated;
 revoke all on public.settings from anon;
@@ -438,7 +439,8 @@ create policy "client fixes own, coach replies" on public.checkins for update us
 
 create policy "see own thread" on public.messages for select using (client_id = auth.uid() or is_coach());
 create policy "send in own thread" on public.messages for insert with check (
-  sender_id = auth.uid() and (client_id = auth.uid() or is_coach()));
+  sender_id = auth.uid() and (client_id = auth.uid() or is_coach())
+  and (photo_path is null or photo_path like client_id::text || '/%'));
 create policy "mark read" on public.messages for update
   using (sender_id <> auth.uid() and (client_id = auth.uid() or is_coach()));
 
@@ -475,7 +477,7 @@ declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Please sign in first'; end if;
   if is_coach() then raise exception 'The coach account can''t be deleted here'; end if;
-  if exists (select 1 from storage.objects where bucket_id in ('checkins', 'avatars', 'meals') and (storage.foldername(name))[1] = me::text) then
+  if exists (select 1 from storage.objects where bucket_id in ('checkins', 'avatars', 'meals', 'chat') and (storage.foldername(name))[1] = me::text) then
     raise exception 'Some photos are still there. Please try again.';
   end if;
   delete from auth.users where id = me;
@@ -560,7 +562,7 @@ declare who text; t text; b text; u text := '#/me'; x text[];
 begin
   select coalesce(nullif(full_name, ''), 'Someone') into who from profiles where id = new.sender_id;
   if new.sender_id = new.client_id then
-    perform push_to(array(select id from profiles where role = 'coach'), who, 'Sent you a message', '#/coach/chat/' || new.client_id, 'chat-' || new.client_id);
+    perform push_to(array(select id from profiles where role = 'coach'), who, case when new.photo_path is null then 'Sent you a message' else 'Sent you a photo' end, '#/coach/chat/' || new.client_id, 'chat-' || new.client_id);
     return null;
   end if;
   -- These openings are written by the app itself when Ania plans or reviews something.
@@ -568,6 +570,7 @@ begin
   if new.body like 'New workout for %' then
     x := regexp_match(new.body, '^New workout for ([^:]+): (.+)$');
     t := coalesce(left(x[2], 80) || ' is ready', 'New workout'); b := who || ' planned it for ' || coalesce(x[1], 'you');
+  elsif new.body like 'New workouts for %' then t := 'Your new workouts are ready'; b := who || ' has planned them for you';
   elsif new.body like 'I changed your workout for %' then
     x := regexp_match(new.body, '^I changed your workout for ([^:]+): (.+)$');
     t := coalesce(left(x[2], 80) || ' has changed', 'Workout changed'); b := who || ' updated it. Have a look before you start';
@@ -576,7 +579,7 @@ begin
   elsif new.body like 'Your daily habits are ready: %' then t := 'Your daily habits are ready'; b := 'See what ' || who || ' picked for you';
   elsif new.body like 'I changed your daily habits: %' then t := 'Your daily habits have changed'; b := 'See what ' || who || ' picked for you';
   elsif new.body like 'Your nutrition plan is %' then t := 'Your nutrition plan is ready'; b := 'See what ' || who || ' planned'; u := '#/me/food';
-  else t := who; b := 'Sent you a message'; u := '#/me/chat';
+  else t := who; b := case when new.photo_path is null then 'Sent you a message' else 'Sent you a photo' end; u := '#/me/chat';
   end if;
   perform push_to(array[new.client_id], t, b, u, case when u = '#/me/chat' then 'chat' else 'plan' end);
   return null;
@@ -894,3 +897,34 @@ language sql stable security invoker set search_path = public as $$
 $$;
 revoke all on function public.lifts(uuid, uuid) from public, anon;
 grant execute on function public.lifts(uuid, uuid) to authenticated;
+
+-- ───────────── Photos in the chat ─────────────
+
+-- Photos in the chat (private bucket). Each client has one folder, shared with Ania.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('chat', 'chat', false, 2097152, array['image/jpeg']) on conflict (id) do nothing;
+create policy "add chat photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'chat' and ((storage.foldername(name))[1] = auth.uid()::text
+    or (public.is_coach() and exists (select 1 from public.profiles p where p.role = 'client' and p.id::text = (storage.foldername(name))[1]))));
+create policy "see chat photos" on storage.objects for select to authenticated
+  using (bucket_id = 'chat' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_coach()));
+-- A client can empty their own folder (deleting an account does). Ania can only delete photos she sent herself.
+create policy "delete chat photos" on storage.objects for delete to authenticated
+  using (bucket_id = 'chat' and ((storage.foldername(name))[1] = auth.uid()::text or (public.is_coach() and owner_id = auth.uid()::text)));
+
+-- Takes a photo off a message you sent yourself. The app deletes the file first.
+create or replace function public.remove_chat_photo(p_id uuid) returns public.messages
+language plpgsql security definer set search_path = public as $$
+declare m messages;
+begin
+  select * into m from messages where id = p_id and sender_id = auth.uid() for update;
+  if m.id is null then raise exception 'That photo can''t be found'; end if;
+  if exists (select 1 from storage.objects where bucket_id = 'chat' and name = m.photo_path) then
+    raise exception 'The photo couldn''t be deleted. Please try again.';
+  end if;
+  update messages set photo_path = null, body = case when body = 'Sent a photo' then 'Photo deleted' else body end
+    where id = p_id returning * into m;
+  return m;
+end $$;
+revoke all on function public.remove_chat_photo(uuid) from public, anon;
+grant execute on function public.remove_chat_photo(uuid) to authenticated;

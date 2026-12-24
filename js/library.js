@@ -126,7 +126,7 @@ async function listPage() {
     const n = missing().length, c = document.getElementById('common');
     c.hidden = !n; c.textContent = `Add ${n} common exercises`;
   };
-  mount(html`<div class="page notabs">${back('#/coach/settings', 'Settings')}
+  mount(html`<div class="page notabs">${back('#/coach/plan', 'Plan')}
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 4px"><h1 class="sm">Exercise library</h1>
       <a href="#/coach/library/new" class="chip light" style="height:44px;padding:0 18px">${icon.plus({ size: 16 })}&nbsp;Add</a></div>
     <div id="find" style="display:flex;flex-direction:column;gap:14px"><input class="in" type="search" id="search" placeholder="Search exercises" aria-label="Search exercises">
