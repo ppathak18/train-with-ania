@@ -9,6 +9,7 @@ import { pictureCard, pictureHandlers } from './account.js';
 import { libraryRoute, loadLibrary, same } from './library.js';
 import { foodCard, clientFood, editPlan } from './nutrition.js';
 import { itemsEditor, copyItems } from './items.js';
+import { marks, logText } from './track.js';
 import { scoreText } from './words.js';
 import { habitCard, habitsPage } from './habits.js';
 import { aiOn, draftInto, spark, workoutDraft, workoutDraftHandler, summaryCard, summaryHandler } from './ai.js';
@@ -344,13 +345,14 @@ async function workoutPage(id) {
   const { mount, go } = openPage();
   const w = await q(sb.from('workouts').select('*, workout_items(*), profiles(full_name)').eq('id', id).single());
   const logs = await q(sb.from('set_logs').select('*').eq('workout_id', id).order('set_no'));
+  const names = marks([...w.workout_items].sort((a, b) => a.position - b.position)); // 2A and 2B are done back to back
   mount(html`<div class="page notabs">
     ${back('#/coach/client/' + w.client_id, w.profiles?.full_name || 'Client')}
     <div style="padding:0 4px"><div class="kicker">${fmtDay(w.scheduled_on)} · ${w.completed_at ? 'Finished ' + fmtDay(w.completed_at) + ' ' + fmtTime(w.completed_at) : 'Not finished'}</div><h1 class="sm">${w.title}</h1></div>
     ${w.note ? html`<div class="note">${w.note}</div>` : ''}
-    ${w.workout_items.sort((a, b) => a.position - b.position).map((it) => { const ls = logs.filter((l) => l.item_id === it.id); return html`
-      <div class="card pad"><div class="t" style="font-weight:500">${it.exercise}</div>${it.swapped_from ? html`<div class="s" style="color:#F5C65B">Swapped by the client. You planned ${it.swapped_from}.</div>` : ''}<div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
-      <div class="xs" style="margin-top:6px">${ls.length ? 'Logged: ' + ls.map((l) => `${l.kg ?? '–'} kg × ${l.reps ?? '–'}`).join(', ') : 'Nothing logged'}</div></div>`; })}
+    ${w.workout_items.sort((a, b) => a.position - b.position).map((it, i) => { const ls = logs.filter((l) => l.item_id === it.id); return html`
+      <div class="card pad"><div class="t" style="font-weight:500">${names[i]} · ${it.exercise}</div>${it.swapped_from ? html`<div class="s" style="color:#F5C65B">Swapped by the client. You planned ${it.swapped_from}.</div>` : ''}<div class="s">Planned ${it.sets} × ${it.reps}${it.load ? ' · ' + it.load : ''}</div>
+      <div class="xs" style="margin-top:6px">${ls.length ? 'Logged: ' + ls.map(logText).join(', ') : 'Nothing logged'}</div></div>`; })}
     ${w.completed_at ? '' : html`<a class="btn primary" href="#/coach/workout/${id}/edit">Edit workout</a>`}
     <button class="btn danger" data-act="del">Delete workout</button>
   </div>`, {

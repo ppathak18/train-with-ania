@@ -66,9 +66,11 @@ const about = (p) => ({ goal: p.goal, height_cm: p.height_cm, start_weight_kg: p
 
 // ── What is read for each job. Names, emails, phone numbers, Ania's private notes and body photos are never read. ──
 
-const sets = (logs) => logs.map((l) => `${l.kg ?? '-'} kg x ${l.reps ?? '-'}`).join(', ');
+// A set is "40 kg x 8", or the time and distance for a plank or a run.
+const one = (l) => (l.secs == null && l.metres == null ? `${l.kg ?? '-'} kg x ${l.reps ?? '-'}` : [l.metres != null && `${l.metres} m`, l.secs != null && `${l.secs} s`, l.kg && `${l.kg} kg`].filter(Boolean).join(', '));
+const sets = (logs) => logs.map(one).join(', ');
 async function training(db, id, days, limit) {
-  const ws = await db.rows(`workouts?client_id=eq.${id}&scheduled_on=gte.${ago(days).slice(0, 10)}&scheduled_on=lte.${ago(-14).slice(0, 10)}&select=title,scheduled_on,completed_at,workout_items(exercise,sets,reps,load,position,set_logs(set_no,kg,reps))&order=scheduled_on.desc&limit=${limit}`);
+  const ws = await db.rows(`workouts?client_id=eq.${id}&scheduled_on=gte.${ago(days).slice(0, 10)}&scheduled_on=lte.${ago(-14).slice(0, 10)}&select=title,scheduled_on,completed_at,workout_items(exercise,sets,reps,load,position,set_logs(set_no,kg,reps,secs,metres))&order=scheduled_on.desc&limit=${limit}`);
   return ws.map((w) => ({ workout: w.title, planned_for: w.scheduled_on, finished: w.completed_at ? w.completed_at.slice(0, 10) : null,
     exercises: [...w.workout_items].sort((a, b) => a.position - b.position).map((i) => ({ exercise: i.exercise, planned: `${i.sets} x ${i.reps}${i.load ? ' at ' + i.load : ''}`, logged: sets([...i.set_logs].sort((a, b) => a.set_no - b.set_no)) || null })) }));
 }

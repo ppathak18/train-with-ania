@@ -1,4 +1,5 @@
 // Turns raw logs into scores and "do this next" insights, for Ania and for each client.
+import { isLift } from './track.js';
 import { sb, q, qAll, seePeople } from './state.js';
 import { todayISO, addDays, daysAgo } from './ui.js';
 import { habitWeek } from './habits.js';
@@ -20,7 +21,7 @@ export async function loadData(clientId) {
     clientId ? Promise.resolve([]) : q(sb.from('profiles').select('*').eq('role', 'client').order('full_name')).then(seePeople),
     qAll(() => own(sb.from('workouts').select('id, client_id, title, scheduled_on, completed_at').gte('scheduled_on', since).lte('scheduled_on', addDays(todayISO(), 21))).order('id')),
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
-    qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
+    qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, secs, metres, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, edited_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body, photo_path').neq('body', DELETED).gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('habits').select('id, client_id, name, target, position, created_at').is('archived_at', null)).order('position').order('id')),
@@ -145,7 +146,7 @@ export function computeClient(p, data) {
   const cut = addDays(t, -6), best = {}, recentBest = {};
   for (const l of logs) {
     const ex = l.workout_items?.exercise, kg = Number(l.kg);
-    if (!ex || !kg) continue;
+    if (!ex || !kg || !isLift(l)) continue;
     const bucket = dayOf(l.done_at) >= cut ? recentBest : best;
     const set = { kg, reps: l.reps, at: l.done_at };
     if (!bucket[ex] || beats(set, bucket[ex])) bucket[ex] = set;
@@ -280,6 +281,7 @@ export function repeatWeek(ws, week) {
 export function nextLoad(item, logs) {
   const load = item.load || '', same = (why) => ({ load, why });
   if (!logs.length) return same('not done last time');
+  if (item.track && item.track !== 'reps') return same('as last time');
   const reps = String(item.reps || '').match(/^\s*(\d+)(?:\s*[-–]\s*(\d+))?(?!\s*(?:\d|[-–]|s\b|sec|min|m\b))/i);
   const m = load.match(/\d+(?:[.,]\d+)?(?=\s*kg)/i), planned = m ? Number(m[0].replace(',', '.')) : null;
   if (!reps || (load.trim() && !m) || /\d\s*[-–]\s*\d/.test(load)) return same('as last time');

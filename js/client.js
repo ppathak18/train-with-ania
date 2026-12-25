@@ -11,6 +11,7 @@ import { weeksText, liftedText, weightText } from './words.js';
 import { chatView } from './chat.js';
 import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
 import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote, toReview, DELETED } from './insights.js';
+import { trackOf, boxes, planSecs, planMetres, readTime, writeTime, writeMetres, metresText, isLift, groups, groupName, marks, inOrder, minutesOf } from './track.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
@@ -47,7 +48,7 @@ async function today() {
   if (waiting().length) await settle(3000);
   const [data, upcoming, lastMsg, unread, programs, food, done] = await Promise.all([
     loadData(p.id),
-    q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
+    q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets, reps, track, rest_s)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(20)),
     q(sb.from('messages').select('body, created_at, read_at').eq('client_id', p.id).neq('sender_id', p.id).neq('body', DELETED).order('created_at', { ascending: false }).limit(8)),
     unreadCount(),
@@ -73,7 +74,7 @@ async function today() {
       done: data.workouts.some((w) => w.completed_at && dayOf(w.completed_at) === iso), plan: data.workouts.some((w) => !w.completed_at && w.scheduled_on === iso) };
   });
   const habits = habitsToday(data.habits, data.ticks);
-  const mins = next ? Math.max(15, Math.round(next.workout_items.reduce((a, i) => a + i.sets, 0) * 2.5)) : 0;
+  const mins = next ? Math.max(15, Math.round(minutesOf(next.workout_items) / 5) * 5) : 0;
   const weekLine = s.weekPlanned ? (s.weekDone >= s.weekPlanned ? 'Week complete. Brilliant.' : `${s.weekPlanned - s.weekDone} to go this week`) : 'Ania will plan your week soon';
 
   const weekCard = html`<section class="hero hero-week ${s.weekPlanned && s.weekDone >= s.weekPlanned ? 'full' : ''}" aria-label="This week">
@@ -165,14 +166,14 @@ async function loadWorkout(id) {
   const names = [...new Set(w.workout_items.map((i) => i.exercise))];
   const [logs, prev] = await Promise.all([
     q(sb.from('set_logs').select('*').eq('workout_id', id)),
-    names.length ? q(sb.from('set_logs').select('kg, reps, set_no, done_at, workout_id, workout_items!inner(exercise)').eq('client_id', me().id).neq('workout_id', id).in('workout_items.exercise', names).order('done_at', { ascending: false }).limit(400)) : [],
+    names.length ? q(sb.from('set_logs').select('kg, reps, secs, metres, set_no, done_at, workout_id, workout_items!inner(exercise)').eq('client_id', me().id).neq('workout_id', id).in('workout_items.exercise', names).order('done_at', { ascending: false }).limit(400)) : [],
   ]);
   const lastTime = {}, bestBefore = {};
   for (const r of prev) {
     const ex = r.workout_items?.exercise;
     if (!lastTime[ex]) lastTime[ex] = { workout_id: r.workout_id, sets: [] };
     if (lastTime[ex].workout_id === r.workout_id) lastTime[ex].sets.push(r);
-    if (Number(r.kg) && (!bestBefore[ex] || beats(r, bestBefore[ex]))) bestBefore[ex] = r;
+    if (Number(r.kg) && isLift(r) && (!bestBefore[ex] || beats(r, bestBefore[ex]))) bestBefore[ex] = r;
   }
   for (const ex in lastTime) lastTime[ex].sets.sort((a, b) => a.set_no - b.set_no);
   return { w, logs: withWaiting(id, logs), lastTime, bestBefore };
@@ -195,6 +196,24 @@ function beep() {
   } catch { /* ignore */ }
 }
 
+// What stands in the two boxes before a set is done: the plan first, then last time.
+function startA(it, box, l, lp) {
+  if (box.a !== 'kg') return writeMetres(l ? l.metres : trackOf(it) === 'distance' ? planMetres(it.reps) ?? lp?.metres : null, box.a);
+  if (l) return l.kg ?? '';
+  return it.swapped_from ? lp?.kg ?? '' : plannedKg(it.load) ?? lp?.kg ?? (/kg/i.test(it.load) ? firstNum(it.load) : '');
+}
+function startB(it, box, l, lp) {
+  if (box.b !== 'reps') return writeTime(l ? l.secs : trackOf(it) === 'time' ? planSecs(it.reps) ?? lp?.secs : null, box.b); // a run's time is only known afterwards
+  if (l) return l.reps ?? '';
+  return /^\d+$/.test(String(it.reps ?? '').trim()) && !it.swapped_from ? String(it.reps).trim() : lp?.reps ?? firstNum(it.reps);
+}
+function lastCell(lp, box) {
+  if (box.b === 'reps') return html`<span class="last" aria-label="Last time ${lp ? `${lp.kg ?? 'no'} kg, ${lp.reps ?? 'no'} reps` : 'nothing'}">${lp ? html`${lp.kg ?? '–'}<small>× ${lp.reps ?? '–'}</small>` : '–'}</span>`;
+  const time = lp?.secs != null ? writeTime(lp.secs, box.b) + (box.b === 'sec' ? ' s' : '') : '', far = lp?.metres != null ? `${writeMetres(lp.metres, box.a === 'm' ? 'm' : 'km')} ${box.a === 'm' ? 'm' : 'km'}` : '', kilos = Number(lp?.kg) ? `${Number(lp.kg)} kg` : '';
+  const [big, small] = (box.a === 'kg' ? [time, kilos] : [far, time]).filter(Boolean);
+  return html`<span class="last" aria-label="Last time ${big ? [big, small].filter(Boolean).join(', ') : 'nothing'}">${big || '–'}${small ? html`<small>${small}</small>` : ''}</span>`;
+}
+
 async function workout(id, at) {
   const { mount, go } = openPage();
   const data = await orKept(() => loadWorkout(id), keptWorkout(id));
@@ -202,6 +221,7 @@ async function workout(id, at) {
   const ended = waiting().find((o) => o.kind === 'finish' && o.workout === id);
   if (ended) w.completed_at ||= ended.at;
   const items = w.workout_items;
+  const order = inOrder(items), labels = marks(items), groupOf = (id) => groups(items).find((g) => g.some((it) => it.id === id));
   const keep = () => keepWorkout({ w, logs, lastTime, bestBefore });
   keep();
   const logged = (itemId, n) => logs.find((l) => l.item_id === itemId && l.set_no === n);
@@ -222,23 +242,8 @@ async function workout(id, at) {
       <div class="s" id="sync" role="status"></div></div>
       <button class="chip sound" type="button" data-act="sound" aria-pressed="${quiet.on ? 'false' : 'true'}">Rest sound ${quiet.on ? 'off' : 'on'}</button></div>
     ${w.note ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 32)}<div class="t grow" style="font-size:15px;line-height:21px">${w.note}</div></div>` : ''}
-    ${items.map((it, idx) => { const lt = lastTime[it.exercise], old = it.swapped_from; return html`<section class="card exc" aria-label="${it.exercise}" data-at="${it.id}">
-      <div class="exhead"><span class="exno">${idx + 1}</span><div class="t grow">${it.exercise}</div><div class="exbtns">${howButton(it.exercises, idx)}${w.completed_at ? '' : html`<button type="button" class="chip howto" data-act="swap" data-i="${idx}" aria-label="Swap ${it.exercise}">Swap</button>`}</div></div>
-      <div class="exinfo">
-        <div class="s">${it.sets} × ${it.reps}${it.load && !old ? ' · ' + it.load : ''}${it.rest_s ? ` · rest ${it.rest_s} s` : ''}</div>
-        ${old ? html`<div class="xs" style="margin-top:4px">Instead of ${old}</div>` : ''}
-        ${it.cue && !old ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
-      </div>
-      <div class="sets"><span class="hd">Set</span><span class="hd">Last</span><span class="hd">kg</span><span class="hd">Reps</span><span></span></div>
-      ${Array.from({ length: it.sets }, (_, k) => k + 1).map((n) => { const l = logged(it.id, n); const lp = lt?.sets.find((x) => x.set_no === n); return html`
-      <div class="sets">
-        <span class="t" style="font-weight:500;padding-left:6px">${n}</span>
-        <span class="last" aria-label="Last time ${lp ? `${lp.kg ?? 'no'} kg, ${lp.reps ?? 'no'} reps` : 'nothing'}">${lp ? html`${lp.kg ?? '–'}<small>× ${lp.reps ?? '–'}</small>` : '–'}</span>
-        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} kg" inputmode="decimal" id="kg-${it.id}-${n}" value="${l ? l.kg ?? '' : (old ? lp?.kg ?? '' : plannedKg(it.load) ?? lp?.kg ?? (/kg/i.test(it.load) ? firstNum(it.load) : ''))}">
-        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} reps" inputmode="numeric" id="r-${it.id}-${n}" value="${l ? l.reps ?? '' : (/^\d+$/.test(String(it.reps ?? '').trim()) && !old ? String(it.reps).trim() : lp?.reps ?? firstNum(it.reps))}">
-        <button class="tick" data-act="tick" data-item="${it.id}" data-n="${n}" data-rest="${it.rest_s || 90}" aria-pressed="${l ? 'true' : 'false'}" aria-label="Set ${n} of ${it.exercise} done"><i>${icon.check()}</i></button>
-      </div>`; })}
-    </section>`; })}
+    ${groups(items).map((g) => (g.length > 1 ? html`<div class="superset" role="group" aria-label="${groupName(g)}: ${g.map((it) => it.exercise).join(', ')}">
+      <div class="ssname"><b>${groupName(g)}</b> One set of each, then rest</div>${g.map(card)}</div>` : card(g[0])))}
     ${items.length ? '' : html`<p class="empty">${coachName()} hasn’t added exercises yet.</p>`}
     <button class="btn primary" data-act="finish">${w.completed_at ? 'Done · back to Today' : 'Finish workout'}</button>
     <div style="height:70px"></div>
@@ -258,9 +263,10 @@ async function workout(id, at) {
         return put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row: null });
       }
       const row = readRow(item, n);
-      if (!row) return toast('Use numbers only for kg and reps, for example 40 and 8.');
+      if (!row) return toast(wrong(item));
       logs.push(row); show(item, n);
-      if (logs.length < total) startRest(Number(el.dataset.rest), nextAfter(item, n)); else stopRest();
+      const now = groupOf(item).find((it) => it.id !== item && it.sets >= n && !logged(it.id, n)); // still to do in this round
+      if (logs.length >= total) stopRest(); else if (now) goNow(now, n); else startRest(Number(el.dataset.rest), nextAfter(item, n));
       put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row });
     },
     // Changing the numbers of a set that is already ticked saves the new ones.
@@ -268,8 +274,8 @@ async function workout(id, at) {
       const { item } = el.dataset, n = Number(el.dataset.n), was = logged(item, n);
       if (!was) return;
       const row = readRow(item, n);
-      if (!row) return toast('Use numbers only for kg and reps, for example 40 and 8.');
-      if (row.kg === was.kg && row.reps === was.reps) return;
+      if (!row) return toast(wrong(item));
+      if (['kg', 'reps', 'secs', 'metres'].every((k) => (row[k] ?? null) === (was[k] ?? null))) return;
       row.done_at = was.done_at;
       drop(item, n); logs.push(row); keep();
       put(`s|${item}|${n}`, { kind: 'set', workout: w.id, item, no: n, row });
@@ -314,10 +320,39 @@ async function workout(id, at) {
     },
   });
 
+  function card(it) {
+    const idx = items.indexOf(it), g = groupOf(it.id), box = boxes(it), lt = lastTime[it.exercise], old = it.swapped_from;
+    return html`<section class="card exc" aria-label="${it.exercise}" data-at="${it.id}">
+      <div class="exhead"><span class="exno">${labels[idx]}</span><div class="t grow">${it.exercise}</div><div class="exbtns">${howButton(it.exercises, idx)}${w.completed_at ? '' : html`<button type="button" class="chip howto" data-act="swap" data-i="${idx}" aria-label="Swap ${it.exercise}">Swap</button>`}</div></div>
+      <div class="exinfo">
+        <div class="s">${it.sets} × ${it.reps}${it.load && !old ? ' · ' + it.load : ''}${it.rest_s && it === g.at(-1) ? ` · rest ${it.rest_s} s` : ''}</div>
+        ${old ? html`<div class="xs" style="margin-top:4px">Instead of ${old}</div>` : ''}
+        ${it.cue && !old ? html`<div class="xs" style="margin-top:4px;color:#fff;background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:8px">${it.cue}</div>` : ''}
+      </div>
+      <div class="sets"><span class="hd">Set</span><span class="hd">Last</span><span class="hd">${box.a}</span><span class="hd">${{ reps: 'Reps', sec: 'Sec', min: 'Min' }[box.b]}</span><span></span></div>
+      ${Array.from({ length: it.sets }, (_, k) => k + 1).map((n) => { const l = logged(it.id, n); const lp = lt?.sets.find((x) => x.set_no === n); return html`
+      <div class="sets">
+        <span class="t" style="font-weight:500;padding-left:6px">${n}</span>
+        ${lastCell(lp, box)}
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} ${{ kg: 'kg', km: 'kilometres', m: 'metres' }[box.a]}" inputmode="decimal" id="kg-${it.id}-${n}" value="${startA(it, box, l, lp)}">
+        <input data-change="fix" data-item="${it.id}" data-n="${n}" aria-label="${it.exercise} set ${n} ${{ reps: 'reps', sec: 'seconds', min: 'minutes' }[box.b]}" inputmode="${box.b === 'min' ? 'text' : 'numeric'}" ${box.b === 'min' ? raw('placeholder="0:00"') : ''} id="r-${it.id}-${n}" value="${startB(it, box, l, lp)}">
+        <button class="tick" data-act="tick" data-item="${it.id}" data-n="${n}" data-rest="${g.at(-1).rest_s || 90}" aria-pressed="${l ? 'true' : 'false'}" aria-label="Set ${n} of ${it.exercise} done"><i>${icon.check()}</i></button>
+      </div>`; })}
+    </section>`;
+  }
+
   function readRow(item, n) {
-    const kgIn = num(document.getElementById(`kg-${item}-${n}`).value), repsIn = num(document.getElementById(`r-${item}-${n}`).value);
-    if (Number.isNaN(kgIn) || Number.isNaN(repsIn)) return null;
-    return { item_id: item, workout_id: w.id, client_id: me().id, set_no: n, kg: kgIn, reps: repsIn == null ? null : Math.round(repsIn), done_at: new Date().toISOString() };
+    const box = boxes(items.find((it) => it.id === item)), a = num(document.getElementById(`kg-${item}-${n}`).value), typed = document.getElementById(`r-${item}-${n}`).value;
+    const b = box.b === 'reps' ? num(typed) : readTime(typed, box.b), metres = box.a === 'kg' || a == null ? null : Math.round(a * (box.a === 'km' ? 1000 : 1));
+    if (Number.isNaN(a) || Number.isNaN(b) || (box.b !== 'reps' && b > 86400) || metres > 1000000) return null;
+    if (box.b !== 'reps' && b == null && metres == null) return null; // nothing to save
+    return { item_id: item, workout_id: w.id, client_id: me().id, set_no: n, kg: box.a === 'kg' ? a : null, reps: box.b === 'reps' && b != null ? Math.round(b) : null, secs: box.b === 'reps' ? null : b, metres, done_at: new Date().toISOString() };
+  }
+  function wrong(item) {
+    const box = boxes(items.find((it) => it.id === item));
+    if (box.b === 'reps') return 'Use numbers only for kg and reps, for example 40 and 8.';
+    if (box.b === 'sec') return 'Fill in the seconds, for example 40. Or write 1:10.';
+    return box.a === 'kg' ? 'Fill in the minutes, for example 2 or 1:30.' : 'Fill in the distance or the time, for example 5 and 31:20.';
   }
   function show(item, n) {
     document.querySelector(`[data-act=tick][data-item="${item}"][data-n="${n}"]`)?.setAttribute('aria-pressed', String(Boolean(logged(item, n))));
@@ -325,11 +360,10 @@ async function workout(id, at) {
     document.getElementById('bar').style.setProperty('--p', pctDone() / 100);
     keep();
   }
-  // The next set that isn't ticked yet: first in this exercise, then further down, then from the top.
+  // The next set that isn't ticked yet: first in this exercise or superset, then further down, then from the top.
   function nextAfter(item, n) {
-    const all = items.flatMap((it) => Array.from({ length: it.sets }, (_, k) => ({ it, n: k + 1 })));
-    const here = all.findIndex((x) => x.it.id === item && x.n === n);
-    const x = [...all.slice(here + 1), ...all.slice(0, here)].find((y) => !logged(y.it.id, y.n));
+    const here = order.findIndex((x) => x.it.id === item && x.n === n);
+    const x = [...order.slice(here + 1), ...order.slice(0, here)].find((y) => !logged(y.it.id, y.n));
     return x ? `Next: set ${x.n}, ${x.it.exercise}` : 'Rest';
   }
 
@@ -360,9 +394,16 @@ async function workout(id, at) {
     return left;
   };
   const openRest = (on) => { restEl.classList.toggle('open', on); restEl.inert = !on; };
+  // Inside a superset there is no rest: it says what to do now and brings it into view.
+  function goNow(it, n) {
+    stopRest(); restEl.classList.add('now'); rest.next = `Now: set ${n}, ${it.exercise}`;
+    document.getElementById('restnext').textContent = rest.next; restT.textContent = 'No rest'; restSay.textContent = `No rest. ${rest.next}`; openRest(true);
+    document.getElementById(`kg-${it.id}-${n}`).closest('.sets').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    closer = setTimeout(stopRest, 5000);
+  }
   function startRest(sec, next) { Object.assign(rest, { workout: w.id, endAt: Date.now() + sec * 1000, next }); runRest(); }
   function runRest() {
-    clearInterval(timer); clearTimeout(closer); restSay.textContent = '';
+    clearInterval(timer); clearTimeout(closer); restSay.textContent = ''; restEl.classList.remove('now');
     document.getElementById('restnext').textContent = rest.next; paint(); openRest(true);
     timer = setInterval(() => {
       if (paint() > 0) return;
@@ -374,28 +415,28 @@ async function workout(id, at) {
   if (at) document.querySelector(`[data-at="${at}"]`)?.scrollIntoView({ block: 'center' });
 
   function summary(sent) {
-    const vol = logs.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0);
+    const vol = logs.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.reps) || 0), 0), far = logs.reduce((a, l) => a + (l.metres || 0), 0);
     const startTs = logs.map((l) => l.done_at).sort()[0];
     let mins = startTs ? Math.max(1, Math.round((Date.now() - new Date(startTs)) / 60000)) : null;
     if (mins > 240) mins = null;
     const pbs = [];
     for (const ex of new Set(items.map((i) => i.exercise))) { // the same exercise can be planned twice
       const ids = items.filter((i) => i.exercise === ex).map((i) => i.id);
-      const top = logs.filter((l) => ids.includes(l.item_id) && Number(l.kg)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
+      const top = logs.filter((l) => ids.includes(l.item_id) && Number(l.kg) && isLift(l)).reduce((a, l) => (!a || beats(l, a) ? l : a), null);
       if (top && bestBefore[ex] && beats(top, bestBefore[ex])) pbs.push({ ex, text: setText(top) });
     }
     const pbText = pbs.map((x) => `${x.ex}: ${x.text}`), setWord = logs.length === 1 ? 'set' : 'sets';
     const win = (weights) => ({ label: pbs.length ? 'New personal best' : 'Workout complete', title: pbs.length ? pbs[0].ex : w.title,
       line: pbs.length ? (weights ? pbs[0].text : 'Stronger than ever before') : `${items.length} exercise${items.length === 1 ? '' : 's'} done`,
-      stats: [[String(logs.length), setWord], weights && vol && [kg(vol), 'lifted'], mins && [`${mins}`, mins === 1 ? 'minute' : 'minutes']].filter(Boolean) });
-    const msg = `Finished ${w.title}! ${logs.length} ${setWord}${vol ? `, ${Math.round(vol)} kg lifted` : ''}${pbs.length ? `. New best: ${pbText.join(', ')}` : ''}.`;
+      stats: [[String(logs.length), setWord], weights && vol && [kg(vol), 'lifted'], far && [metresText(far), 'covered'], mins && [`${mins}`, mins === 1 ? 'minute' : 'minutes']].filter(Boolean) });
+    const msg = `Finished ${w.title}! ${logs.length} ${setWord}${vol ? `, ${Math.round(vol)} kg lifted` : ''}${far ? `, ${metresText(far)} covered` : ''}${pbs.length ? `. New best: ${pbText.join(', ')}` : ''}.`;
     mount(html`<div class="page notabs stage" style="padding-top:calc(env(safe-area-inset-top) + 60px);align-items:center;text-align:center">
       ${mark(pbs.length ? 'trophy' : 'check', 112, 'go')}
       <div><h1 class="sm">Workout complete</h1><p class="s" style="margin:6px 0 0">${w.title} · ${fmtDay(todayISO())}</p>
         <p class="t" style="margin:12px 0 0">${pbs.length ? `You beat your best on ${pbs[0].ex}.` : logs.length >= total ? 'Every set done. That’s how progress is made.' : 'You showed up, and that counts.'}</p></div>
       <div class="kpis" style="width:100%">
         <div class="kpi"><b data-up>${logs.length}</b><span class="xs">${logs.length === 1 ? 'Set' : 'Sets'}</span></div>
-        <div class="kpi"><b data-up>${vol ? kg(vol) : '–'}</b><span class="xs">Lifted</span></div>
+        <div class="kpi"><b data-up>${vol || !far ? (vol ? kg(vol) : '–') : metresText(far)}</b><span class="xs">${vol || !far ? 'Lifted' : 'Distance'}</span></div>
         <div class="kpi"><b data-up>${mins ? mins + ' min' : '–'}</b><span class="xs">Time</span></div>
       </div>
       ${pbs.length ? html`<div class="card pad" style="width:100%;display:flex;gap:12px;align-items:center;text-align:left">${mark('trophy', 48, 'go')}<div><div class="t" style="font-weight:500">New personal best${pbs.length > 1 ? 's' : ''}</div><div class="s">${pbText.join(' · ')}</div></div></div>` : ''}

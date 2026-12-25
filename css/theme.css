@@ -540,3 +540,13 @@ button.msg:active{opacity:.85}
 .msg.pic .lost::after{content:"This photo can’t be shown";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;font:400 14px/19px inherit;color:#fff;background:#2A2F30}
 .msg.pic>span{display:block;max-width:216px;padding:8px 10px 6px}
 .bigpic{display:block;width:100%;max-height:68dvh;object-fit:contain;border-radius:16px;margin:0 0 14px}
+
+/* Supersets, and exercises counted in time or distance */
+.superset{display:flex;flex-direction:column;gap:8px;padding:0 0 0 12px;border-left:3px solid var(--green);border-radius:2px}
+.ssname{font-size:15px;line-height:20px;color:var(--muted);padding:2px 4px}.ssname b{color:#fff;font-weight:500;margin-right:4px}
+.superset .exhead .exno{font-size:14px}
+.restbar.now .chip{display:none}
+.sets input::placeholder{color:var(--muted);opacity:.7}
+.seg.mini span{height:44px;font-size:15px}
+.chip.tie{align-self:center;margin:-4px 0}.chip.tie[aria-pressed=true]{background:var(--green-soft);color:#fff;border-color:var(--green)}
+.in:disabled{opacity:.5}

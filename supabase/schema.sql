@@ -116,7 +116,9 @@ create table public.workout_items (
   rest_s int default 90,
   cue text,
   swapped_from text,
-  exercise_id uuid references public.exercises(id) on delete set null
+  exercise_id uuid references public.exercises(id) on delete set null,
+  track text not null default 'reps' check (track in ('reps', 'time', 'distance')), -- how it is counted; "reps" holds the plan, like "10", "40 s" or "5 km"
+  with_next boolean not null default false -- done back to back with the next exercise (superset)
 );
 create index on public.workout_items (workout_id, position);
 create index workout_items_exercise on public.workout_items (exercise_id);
@@ -129,6 +131,8 @@ create table public.set_logs (
   set_no int not null,
   kg numeric,
   reps int,
+  secs int check (secs between 0 and 86400),
+  metres int check (metres between 0 and 1000000),
   done_at timestamptz not null default now(),
   unique (item_id, set_no)
 );
@@ -362,8 +366,9 @@ begin
     dt := p_start + (d.week - 1) * 7 + coalesce((p_days ->> d.day::text)::int, d.day) - 1;
     continue when dt < p_today;
     insert into workouts (client_id, title, scheduled_on, note, client_program_id) values (p_client, d.title, dt, d.note, cp) returning id into w;
-    insert into workout_items (workout_id, position, exercise, sets, reps, load, rest_s, cue)
-      select w, i.n - 1, i.v ->> 'exercise', coalesce((i.v ->> 'sets')::int, 3), coalesce(i.v ->> 'reps', '10'), i.v ->> 'load', (i.v ->> 'rest_s')::numeric::int, i.v ->> 'cue'
+    insert into workout_items (workout_id, position, exercise, sets, reps, load, rest_s, cue, track, with_next)
+      select w, i.n - 1, i.v ->> 'exercise', coalesce((i.v ->> 'sets')::int, 3), coalesce(i.v ->> 'reps', '10'), i.v ->> 'load', (i.v ->> 'rest_s')::numeric::int, i.v ->> 'cue',
+        coalesce(i.v ->> 'track', 'reps'), coalesce((i.v ->> 'with_next')::boolean, false)
       from jsonb_array_elements(d.items) with ordinality i(v, n);
     n := n + 1;
   end loop;
@@ -918,7 +923,7 @@ language sql stable security invoker set search_path = public as $$
   with s as (
     select i.exercise, l.workout_id, l.kg, l.reps, l.done_at, l.kg * (1 + least(coalesce(l.reps, 1), 12) / 30.0) as e
     from set_logs l join workout_items i on i.id = l.item_id
-    where l.client_id = p_client and l.kg > 0 and coalesce(l.reps, 1) > 0 and l.workout_id is distinct from p_without
+    where l.client_id = p_client and l.kg > 0 and coalesce(l.reps, 1) > 0 and l.secs is null and l.metres is null and l.workout_id is distinct from p_without
   ), f as (select distinct on (s.exercise) s.exercise, s.workout_id from s order by s.exercise, s.done_at)
   select s.exercise, max(s.e) filter (where s.workout_id = f.workout_id), max(s.e),
     (array_agg(s.reps order by s.e desc, s.kg desc))[1], (array_agg(s.kg order by s.kg desc, s.reps desc nulls last))[1],

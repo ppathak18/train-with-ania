@@ -88,7 +88,7 @@ export async function repeatPage(id, week) {
       ${plan.map((x, i) => html`<section class="card pad rep" data-w="${i}">
         <label class="repon"><input type="checkbox" data-on="${i}" data-change="count" ${x.on ? 'checked' : ''}><span class="grow"><b class="t">${x.w.title}</b><span class="xs">${x.w.completed_at ? 'Done last time' : 'Not done last time'}</span></span></label>
         <label class="field"><span>Date</span><input class="in" type="date" data-day="${i}" value="${x.day}" min="${t}" required></label>
-        ${x.items.map((r, k) => html`<div class="replift"><div class="grow"><div class="t">${r.it.exercise}</div><div class="s">${r.it.sets} × ${r.it.reps} · <span data-why="${i}-${k}">${r.why}</span></div></div>
+        ${x.items.map((r, k) => html`<div class="replift"><div class="grow"><div class="t">${r.it.exercise}</div><div class="s">${r.it.sets} × ${r.it.reps}${r.it.with_next ? ' · superset with the next' : ''} · <span data-why="${i}-${k}">${r.why}</span></div></div>
           <input class="in" data-load="${i}-${k}" value="${r.load}" placeholder="Load" aria-label="${x.w.title}: ${r.it.exercise} load"></div>`)}
       </section>`)}
       <p class="s" style="margin:0;padding:0 4px">Want other exercises? Send it first, then open the workout and edit it.</p>
@@ -112,7 +112,7 @@ export async function repeatPage(id, week) {
       try {
         await q(sb.from('workouts').insert(go1.map((g) => ({ id: g.id, client_id: id, title: g.x.w.title, scheduled_on: g.day, note: g.x.w.note || null }))));
         try {
-          await q(sb.from('workout_items').insert(go1.flatMap((g) => g.x.items.map((r, k) => ({ workout_id: g.id, position: k, exercise: r.it.exercise, sets: r.it.sets, reps: r.it.reps, load: f.querySelector(`[data-load="${g.i}-${k}"]`).value.trim() || null, rest_s: r.it.rest_s, cue: r.it.cue })))));
+          await q(sb.from('workout_items').insert(go1.flatMap((g) => g.x.items.map((r, k) => ({ workout_id: g.id, position: k, exercise: r.it.exercise, sets: r.it.sets, reps: r.it.reps, track: r.it.track, with_next: r.it.with_next, load: f.querySelector(`[data-load="${g.i}-${k}"]`).value.trim() || null, rest_s: r.it.rest_s, cue: r.it.cue })))));
         } catch (e) { await sb.from('workouts').delete().in('id', go1.map((g) => g.id)); throw e; } // never leave empty workouts behind
         const by = [...go1].sort((a, b) => a.day.localeCompare(b.day)), titles = [...new Set(by.map((g) => g.x.w.title))];
         const when = by.every((g) => g.day >= ws0 && g.day <= end) ? `the week of ${dateOf(ws0).replace(/^\S+ /, '')}` : `${dateOf(by[0].day)} to ${dateOf(by.at(-1).day)}`;
