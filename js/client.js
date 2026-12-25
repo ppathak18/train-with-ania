@@ -59,7 +59,7 @@ async function today() {
   s.streak = run.n;
   const ins = clientInsights(s);
   // Today's workout first. Without one: a missed one from the last week, then what comes next.
-  const next = upcoming.find((w) => w.scheduled_on === todayISO()) || upcoming[0], later = upcoming.filter((w) => w !== next && w.scheduled_on >= todayISO()).slice(0, 4);
+  const next = upcoming.find((w) => w.scheduled_on === todayISO()) || upcoming[0], later = upcoming.filter((w) => w !== next && w.scheduled_on >= todayISO()).slice(0, 2);
   const lastReply = data.checkins.find((c) => c.coach_reply);
   // Ania's own words come before messages the app wrote for her. Feedback already shown below isn't repeated.
   const news = lastMsg.filter((m) => !lastReply || !['I reviewed your check-in: ', 'I updated my feedback on your check-in: '].some((x) => m.body === x + lastReply.coach_reply));
@@ -92,6 +92,12 @@ async function today() {
   const lines = say.length ? say : news.filter((m) => !autoNote(m.body)).slice(0, 1);
   const fromCoach = lines.length ? html`<div><h2 class="sh">Latest from ${coachName()}${fresh.length ? ` · ${fresh.length} new` : ''}</h2>
       <a href="#/me/chat" class="card row said-row">${avatar(coachName(), state.coach?.id, 40)}<div class="grow">${lines.map((m) => html`<div class="oneline"><div class="t">${m.body}</div><div class="s">${fmtDay(m.created_at)} · ${fmtTime(m.created_at)}</div></div>`)}</div>${chev()}</a></div>` : '';
+  const reply = lastReply ? html`<div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<div class="grow"><div class="xs" style="font-weight:500">${coachName()} on your check-in</div><p class="t" style="margin:0;font-size:15px;line-height:21px;white-space:pre-wrap">${lastReply.coach_reply}</p></div></div>` : '';
+  // What comes next, the program and all workouts sit together, high on the page.
+  const soon = html`<div><h2 class="sh">${later.length || programs[0] ? 'Coming up' : 'Workouts'}</h2><div class="card">${later.map((w) => html`
+      <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}
+      ${programs[0] ? html`<a class="row" href="#/me/program/${programs[0].id}"><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
+      <a class="row" href="#/me/workouts"><div class="grow"><div class="t">All workouts</div></div>${chev()}</a></div></div>`;
   // A workout due today comes first, so Start shows without scrolling.
   mount(html`<div class="page">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px">
@@ -103,13 +109,13 @@ async function today() {
 
     ${own.length ? fromCoach : ''}
 
+    ${soon}
+
     ${food.view}
 
     ${nearCard(nearly(done, run))}
 
     ${pushAsk()}
-
-    ${programs[0] ? html`<a href="#/me/program/${programs[0].id}" class="card row"><span class="ic-wrap">${icon.today()}</span><div class="grow"><div class="t">${programs[0].name}</div><div class="s">${programLine(programs[0])}</div></div>${chev()}</a>` : ''}
 
     ${habits.view}
 
@@ -117,13 +123,9 @@ async function today() {
 
     ${ins.length ? html`<div><h2 class="sh">For you</h2>${insightRows(ins.slice(0, 4), { tap: true })}</div>` : ''}
 
-    ${lastReply ? html`<div><h2 class="sh">${coachName()} on your check-in</h2><div class="card pad" style="display:flex;gap:12px">${avatar(coachName(), state.coach?.id, 36)}<p class="t grow" style="margin:0;font-size:15px;line-height:21px;white-space:pre-wrap">${lastReply.coach_reply}</p></div></div>` : ''}
-
     ${own.length ? '' : fromCoach}
 
-    ${later.length ? html`<div><h2 class="sh">Coming up</h2><div class="card">${later.map((w) => html`
-      <a class="row" href="#/me/workout/${w.id}"><div class="grow"><div class="t">${w.title}</div><div class="s">${fmtDay(w.scheduled_on)}</div></div>${chev()}</a>`)}</div></div>` : ''}
-    <a class="link" href="#/me/workouts" style="align-self:center">All workouts</a>
+    ${reply}
   </div>${tabBar(tabs(unread), 'today')}`, { ...askHandlers, ...habits.handlers, ...food.handlers });
   fillAsk();
   const stop = habits.start(); if (stop) onLeave(stop);
@@ -417,7 +419,7 @@ async function workout(id, at) {
 }
 
 // ── Weekly check-in ──
-const scale = (name, label, lo, hi, now = 3) => html`<div class="field"><span>${label} <span style="font-weight:400">(1 ${lo} – 5 ${hi})</span></span>
+const scale = (name, label, lo, hi, now) => html`<div class="field"><span>${label} <span style="font-weight:400">(1 ${lo} – 5 ${hi})</span></span>
   <div class="seg" role="radiogroup" aria-label="${label}">${[1, 2, 3, 4, 5].map((v) => html`<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span>${v}</span></label>`)}</div></div>`;
 
 // With an id it opens one already sent, to read Ania's reply or fix a mistake.
@@ -482,6 +484,9 @@ async function checkin(id) {
         body[k] = num(d[k]);
         if (body[k] === null ? k === 'weight_kg' : !(body[k] >= lo && body[k] <= hi)) { err.textContent = `${label} looks off: enter a number, for example ${eg}.`; f[k].focus(); return; }
       }
+      // Nothing is picked for them, so Ania never reads an answer they didn't give.
+      const blank = [['energy', 'Energy'], ['sleep', 'Sleep'], ['hunger', 'Hunger'], ['adherence', 'Stuck to the plan']].filter(([k]) => !d[k]);
+      if (blank.length) { err.textContent = `Pick a number for ${blank.map(([, l]) => l).join(', ')}.`; f[blank[0][0]][0].focus(); return; }
       btn.disabled = true; btn.textContent = old ? 'Saving…' : 'Sending…'; err.textContent = '';
       try {
         const paths = {};
@@ -613,6 +618,6 @@ function achievements(s, data, done, strong) {
   ];
   const got = list.filter((b) => b[2]).length, next = WORKOUTS.find((x) => x > done.length);
   return html`<div><h2 class="sh">Achievements · ${got} of ${list.length}</h2><div class="card pad">${next ? html`<div style="margin-bottom:18px"><div class="s">${done.length} of ${next} workout${next === 1 ? '' : 's'} to the next badge</div><div class="band" aria-hidden="true" style="margin-top:8px"><span style="width:${Math.round((done.length / next) * 100)}%;background:var(--green)"></span></div></div>` : ''}<div class="awards">
-    ${list.map(([k, label, on]) => html`<div class="${on ? 'on' : 'off'}"><i aria-hidden="true">${icon[k] ? icon[k]({ size: 22, stroke: 'currentColor' }) : k}</i><span>${label}${on ? '' : raw('<span class="sr"> (not yet)</span>')}</span></div>`)}
+    ${list.map(([k, label, on]) => html`<div class="${on ? 'on' : 'off'}"><i aria-hidden="true">${icon[k] ? icon[k]({ size: 22, stroke: 'currentColor' }) : k}</i><span>${label === 'First check-in' ? raw('First <span class="nb">check-in</span>') : label}${on ? '' : raw('<span class="sr"> (not yet)</span>')}</span></div>`)}
   </div></div></div>`;
 }
