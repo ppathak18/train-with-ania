@@ -10,7 +10,7 @@ import { shareWin } from './share.js';
 import { weeksText, liftedText, weightText } from './words.js';
 import { chatView } from './chat.js';
 import { myFood, foodDetailsPage, foodToday } from './nutrition.js';
-import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote, toReview } from './insights.js';
+import { loadData, computeClient, clientInsights, weekStart, beats, setText, autoNote, toReview, DELETED } from './insights.js';
 
 const tabs = (badge) => [
   { id: 'today', href: '#/me', label: 'Today', icon: icon.today },
@@ -49,7 +49,7 @@ async function today() {
     loadData(p.id),
     q(sb.from('workouts').select('id, title, scheduled_on, note, completed_at, workout_items(exercise, sets)').eq('client_id', p.id)
       .is('completed_at', null).gte('scheduled_on', addDays(todayISO(), -7)).order('scheduled_on').limit(20)),
-    q(sb.from('messages').select('body, created_at, read_at').eq('client_id', p.id).neq('sender_id', p.id).order('created_at', { ascending: false }).limit(8)),
+    q(sb.from('messages').select('body, created_at, read_at').eq('client_id', p.id).neq('sender_id', p.id).neq('body', DELETED).order('created_at', { ascending: false }).limit(8)),
     unreadCount(),
     clientPrograms(p.id),
     foodToday(),

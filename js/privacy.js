@@ -41,7 +41,7 @@ const sections = () => [
   ['How long', html`<p>For as long as you have an account. When you delete it, your details, workouts, check-ins, food, photos, messages and Ania’s notes about you are removed from the app straight away. If backups are switched on, copies there disappear within about a week.</p>`],
   ['Your choices', html`<ul>
     <li><b>See or correct it:</b> most of it is in the app under Your details. Ask Ania for a copy of everything.</li>
-    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the progress photos you sent. To delete a photo you sent in a message, open it there. You can remove your profile picture under Your details.</li>
+    <li><b>Photos:</b> say yes or no at any time. Saying no deletes the progress photos you sent. To delete a message or photo you sent, tap it in the chat. You can remove your profile picture under Your details.</li>
     <li><b>AI help:</b> say yes or no at any time under Your details. Your coaching works without it.</li>
     <li><b>Food:</b> optional. Delete your food details at any time under Food, and your nutrition plan, logged meals and meal photos go too.</li>
     <li><b>Withdraw or delete:</b> the app can’t coach you without health details, so to withdraw that, delete your account under Your details.</li>

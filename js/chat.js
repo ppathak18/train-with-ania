@@ -2,7 +2,7 @@ import { html, openPage, toast, icon, back, avatar, fmtDay, fmtTime, onLeave, ma
 import { sb, state, q, photoUrl, photoUrls } from './state.js';
 import { sheet } from './library.js';
 import { draftInto } from './ai.js';
-import { autoNote, PHOTO } from './insights.js';
+import { autoNote, PHOTO, DELETED } from './insights.js';
 
 // One chat thread per client. Used by both the client and Ania.
 export async function chatView({ clientId, title, subtitle = '', backHref, tabs = '', ai = false, face = clientId }) {
@@ -17,16 +17,21 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
     const day = fmtDay(m.created_at);
     const gap = !prev || fmtDay(prev.created_at) !== day || new Date(m.created_at) - new Date(prev.created_at) > 3600000;
     const when = gap ? html`<div class="when">${day} · ${fmtTime(m.created_at)}</div>` : '';
+    if (m.body === DELETED && !m.photo_path) return html`${when}<div class="msg gone ${m.sender_id === meId ? 'me' : 'them'}">${DELETED}</div>`;
     // What the app wrote for Ania (a new workout, a reviewed check-in) is a small card, so her own words stand out.
     const note = m.sender_id !== clientId && autoNote(m.body), side = m.sender_id === meId ? 'me' : 'them';
     if (note) {
       const inner = html`<span class="ic-wrap">${icon[note.icon]({ size: 20 })}</span><span class="grow"><span class="xs">${note.title}</span>${note.text ? html`<span class="autotext">${note.text}</span>` : ''}</span>`;
-      return meId === clientId ? html`${when}<a class="msg auto ${side} ${fresh ? 'new' : ''}" href="${note.href}">${inner}</a>` : html`${when}<div class="msg auto ${side} ${fresh ? 'new' : ''}">${inner}</div>`;
+      return meId === clientId ? html`${when}<a class="msg auto ${side} ${fresh ? 'new' : ''}" href="${note.href}">${inner}</a>` : html`${when}<button type="button" class="msg auto ${side} ${fresh ? 'new' : ''}" data-act="options" data-id="${m.id}" aria-haspopup="dialog">${inner}</button>`;
     }
     // Photos have a fixed size, so the thread doesn't jump while they load.
     if (m.photo_path) return html`${when}<div class="msg pic ${side} ${fresh ? 'new' : ''}"><button type="button" data-act="open" data-id="${m.id}" aria-label="Open photo from ${side === 'me' ? 'you' : title}, ${fmtTime(m.created_at)}"><img data-chat="${m.photo_path}" alt=""></button>${m.body === PHOTO ? '' : html`<span>${m.body}</span>`}</div>`;
-    return html`${when}<div class="msg ${m.sender_id === meId ? 'me' : 'them'} ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
+    // A tap on your own message opens it, with the button to delete it.
+    if (side === 'me') return html`${when}<button type="button" class="msg me ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}" data-act="options" data-id="${m.id}" aria-haspopup="dialog">${m.body}</button>`;
+    return html`${when}<div class="msg them ${fresh ? 'new' : ''}" title="${fmtTime(m.created_at)}">${m.body}</div>`;
   };
+
+  const erase = (m) => html`<button type="button" class="btn danger" data-act="erase" data-id="${m.id}">Delete message</button>`;
 
   mount(html`<div id="chat-top" style="position:sticky;top:0;z-index:4;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;gap:10px;background:rgba(0,5,4,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)">
       <a href="${backHref}" aria-label="Back" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-12px;color:var(--ink)">${icon.back()}</a>
@@ -52,7 +57,21 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       const m = msgs.find((x) => x.id === btn.dataset.id), url = m && await photoUrl(m.photo_path, 'chat');
       if (left) return;
       if (!url) return toast('This photo can’t be opened right now.');
-      viewer = sheet(`Photo · ${fmtDay(m.created_at)}`, html`<img class="bigpic" src="${url}" alt="Photo from ${m.sender_id === meId ? 'you' : title}">${m.sender_id === meId ? html`<button type="button" class="btn danger" data-act="gone" data-id="${m.id}">Delete photo</button>` : ''}`);
+      viewer = sheet(`Photo · ${fmtDay(m.created_at)}`, html`<img class="bigpic" src="${url}" alt="Photo from ${m.sender_id === meId ? 'you' : title}">${m.sender_id === meId ? html`${m.body === PHOTO ? '' : html`<button type="button" class="btn ghost" data-act="gone" data-id="${m.id}">Delete only the photo</button>`}${erase(m)}` : ''}`);
+    },
+    options(btn) {
+      const m = msgs.find((x) => x.id === btn.dataset.id); if (!m) return;
+      viewer = sheet('Your message', html`<div class="xs">${fmtDay(m.created_at)} · ${fmtTime(m.created_at)}</div><p class="msgtext">${m.body}</p>${erase(m)}`);
+    },
+    async erase(btn) {
+      const m = msgs.find((x) => x.id === btn.dataset.id);
+      if (!m || !confirm('Delete this message for both of you? This can’t be undone.')) return;
+      btn.disabled = true;
+      try {
+        if (m.photo_path) await q(sb.storage.from('chat').remove([m.photo_path]));
+        Object.assign(m, await q(sb.rpc('delete_message', { p_id: m.id })));
+        viewer?.close(); if (!left) { redraw(); toast('Message deleted'); }
+      } catch (e) { btn.disabled = false; toast(e.message); }
     },
     async gone(btn) {
       const m = msgs.find((x) => x.id === btn.dataset.id);
@@ -111,6 +130,12 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       if (up && e.code) await sb.storage.from('chat').remove([path]).catch(() => {});
       toast(e.message);
     } finally { sending = false; box.readOnly = false; bar.classList.remove('busy'); say.textContent = 'Ready to send'; }
+  }
+  // The other person deleted a message or photo while this chat was open.
+  function change(m) {
+    const old = msgs.find((x) => x.id === m.id);
+    if (left || !old || (old.body === m.body && old.photo_path === m.photo_path)) return;
+    Object.assign(old, m); redraw();
   }
   function add(m) {
     if (seen.has(m.id)) return;
@@ -171,6 +196,8 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
       if (left) return;
       if (rows.length) synced = rows[0].created_at;
       rows.reverse().forEach(add);
+      const gone = await q(sb.from('messages').select('*').eq('client_id', clientId).in('body', [DELETED, 'Photo deleted']).order('created_at', { ascending: false }).limit(300));
+      gone.forEach(change);
     } catch { /* still offline: the next try gets them */ } finally { busy = false; }
   }
   const onShow = () => { if (!document.hidden) { catchUp(); markRead(); } };
@@ -179,6 +206,7 @@ export async function chatView({ clientId, title, subtitle = '', backHref, tabs 
   const poll = setInterval(catchUp, 30000);
   const ch = sb.channel('thread-' + clientId)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, (p) => add(p.new))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, (p) => change(p.new))
     .subscribe((status) => { if (status === 'SUBSCRIBED') catchUp(); });
   onLeave(() => {
     left = true; clearInterval(poll); if (preview) URL.revokeObjectURL(preview);

@@ -22,7 +22,7 @@ export async function loadData(clientId) {
     qAll(() => own(sb.from('workout_items').select('id, workout_id, sets, exercise, workouts!inner(client_id, scheduled_on)').gte('workouts.scheduled_on', recent), 'workouts.client_id').order('id')),
     qAll(() => own(sb.from('set_logs').select('client_id, workout_id, item_id, kg, reps, done_at, workout_items(exercise)').gte('done_at', since + 'T00:00:00')).order('done_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('checkins').select('id, client_id, created_at, weight_kg, waist_cm, reviewed_at, edited_at, coach_reply, adherence, energy, sleep')).order('created_at', { ascending: false }).order('id')),
-    qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body, photo_path').gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
+    qAll(() => own(sb.from('messages').select('client_id, sender_id, created_at, read_at, body, photo_path').neq('body', DELETED).gte('created_at', recent + 'T00:00:00')).order('created_at', { ascending: false }).order('id')),
     qAll(() => own(sb.from('habits').select('id, client_id, name, target, position, created_at').is('archived_at', null)).order('position').order('id')),
     qAll(() => own(sb.from('habit_logs').select('habit_id, client_id, day, done_at').gte('day', addDays(todayISO(), clientId ? -60 : -14))).order('day').order('habit_id')),
     // Only Ania's advice needs these.
@@ -48,6 +48,8 @@ export function autoNote(body) {
 }
 // What a photo without words says in lists and notifications.
 export const PHOTO = 'Sent a photo';
+// What is left of a message after its sender deleted it. The database writes the same words.
+export const DELETED = 'Message deleted';
 const AUTO_CLIENT = /^Finished .+! \d+ sets/;
 // Sent by the food details page; "Do these next" already asks Ania to look at them.
 const FOOD_NOTE = /^(My food details are ready|I changed my food details)\.$/;

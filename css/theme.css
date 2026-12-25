@@ -529,6 +529,11 @@ select.chip{-webkit-appearance:none;appearance:none;padding-right:36px;backgroun
 .composer:has(.topic:not([hidden])) textarea{width:0}
 .composer.busy .send,.composer.busy .chip{opacity:.45;pointer-events:none}
 .msg.pic{padding:4px;overflow:hidden}
+button.msg{border:0;font-family:inherit;text-align:left;cursor:pointer}
+button.msg.auto{border:1px solid rgba(120,190,225,.3)}
+button.msg:active{opacity:.85}
+.msg.gone{background:none;border:1px solid var(--edge);color:var(--muted);font-size:15px;line-height:20px}
+.msgtext{margin:0;font-size:17px;line-height:23px;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .msg.pic button{display:block;width:216px;max-width:100%;height:270px;padding:0;border:0;border-radius:16px;overflow:hidden;background:var(--fill);cursor:pointer;position:relative}
 .msg.pic img{width:100%;height:100%;object-fit:cover;display:block}
 .msg.pic img:not([src]){visibility:hidden}
