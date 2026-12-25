@@ -11,239 +11,192 @@
 <meta property="og:image" content="https://ppathak18.github.io/train-with-ania/welcome/img/olympia.webp">
 <link rel="icon" href="../favicon-32.png">
 <link rel="preload" href="../assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/public-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
 <script>{let l;try{l=localStorage.getItem('ania-lang')}catch{}if(l!=='pl'&&l!=='en')l=/^pl/i.test(navigator.language)?'pl':'en';document.documentElement.lang=document.documentElement.dataset.lang=l}</script>
 <style>
-@font-face{font-family:"Public Sans";src:url(../assets/fonts/public-sans-latin.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Public Sans";src:url(../assets/fonts/public-sans-latin-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20AB,U+2C60-2C7F,U+A720-A7FF}
-[data-lang=en] [lang=pl],[data-lang=pl] [lang=en]{display:none!important}
-:root{color-scheme:dark;--bg:#000504;--card:#0F1416;--ink:#fff;--muted:#BBC8CF;--line:rgba(255,255,255,.14);--green:#5DCE40;--dark:#09090A}
+/* Train with Ania, landing page. Same colours, type and logo as the app (css/theme.css), with its frosted glass. 3D pictures made for this page. */
+@font-face{font-family:"Public Sans";src:url(../assets/fonts/public-sans-latin-ext.woff2) format("woff2");font-weight:300 800;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Public Sans";src:url(../assets/fonts/public-sans-latin.woff2) format("woff2");font-weight:300 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{color-scheme:dark;--glow1:rgba(19,112,159,.30);--glow2:rgba(10,61,90,.38);--glow3:rgba(42,140,190,.42);--shine:rgba(255,255,255,.16);--shade:rgba(0,5,4,.8);--solid:#10242E;--edge-strong:rgba(255,255,255,.48);--fill:rgba(255,255,255,.06);--paper:#000504;--white:#fff;--ink:#fff;--on:#09090A;--soft:#BBC8CF;--ice:#BBC8CF;--press:#DCE5E9;--green:#5DCE40;--line:rgba(255,255,255,.14);--edge:rgba(255,255,255,.18);--glass:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.035)),rgba(14,24,29,.5);--blur:blur(26px) saturate(160%);--head:"Public Sans",system-ui,sans-serif;--text:"Public Sans",system-ui,sans-serif;--out:cubic-bezier(.2,.75,.2,1);--gap:24px}
+[data-lang=en] [lang=pl],[data-lang=pl] [lang=en],[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;scroll-padding-top:80px}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
-img{display:block;max-width:100%}a{color:inherit}
-h1,h2,h3,p{margin:0}h1,h2{font-weight:500;letter-spacing:-.025em;line-height:1.06;text-wrap:balance}
-h1{font-size:clamp(38px,5vw,64px)}h2{font-size:clamp(31px,3.8vw,48px)}h3{font-size:22px;font-weight:500;line-height:1.25}
-p{color:var(--muted);text-wrap:pretty}
-.in{width:min(1240px,100%);margin:auto;padding-inline:max(20px,env(safe-area-inset-left))}
-.band{padding-block:clamp(64px,8vw,120px)}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:26px;font-weight:500;text-decoration:none;border:1px solid var(--line)}
-.btn.main{background:#fff;color:var(--dark);border-color:#fff}
-.btn:active{transform:scale(.97)}a:focus-visible,summary:focus-visible{outline:3px solid var(--green);outline-offset:3px;border-radius:26px}
-@media(hover:hover){.btn.main:hover{background:#E3EAED}.btn:not(.main):hover{background:rgba(255,255,255,.08)}}
-nav{position:sticky;top:0;z-index:5;background:rgba(0,5,4,.94);border-bottom:1px solid var(--line)}
-nav .in{display:flex;align-items:center;gap:28px;height:68px}
-nav a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
-.logo{font-weight:500;gap:10px;margin-right:auto}.logo img{width:36px;height:36px;border-radius:9px}
-nav .btn{min-height:44px;padding:0 18px}
-.lang{display:flex}.lang button{width:44px;height:44px;border:0;background:none;color:var(--muted);font:inherit;font-size:15px;border-radius:22px;cursor:pointer}.lang [aria-pressed=true]{color:#fff;background:rgba(255,255,255,.14)}.lang button:focus-visible{outline:3px solid var(--green)}
-.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:min(760px,calc(100dvh - 68px))}
-.hero>div{position:relative;overflow:hidden}.hero>div img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 20%}
-.hero section{display:flex;flex-direction:column;justify-content:center;gap:24px;padding:56px max(24px,calc((100vw - 1240px)/2 + 20px)) 56px clamp(28px,5vw,80px)}
-.hero p{font-size:19px;max-width:32em}.btns{display:flex;flex-wrap:wrap;gap:12px}
-.titles .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
-.titles h2{grid-column:1/-1;margin-bottom:16px;max-width:15em}
-figure{margin:0}figure img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:24px}
-figcaption{padding-top:16px;color:var(--muted)}figcaption b{display:block;color:#fff;font-size:22px;font-weight:500}
-.blue{background:linear-gradient(200deg,#0B4A6B,#042234 60%)}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-top:48px}
-.steps div{border-top:2px solid var(--green);padding-top:20px}.steps h3{margin-bottom:8px}.blue p{color:#D3E0E7}
-.app{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:48px}
-.app .phone{height:clamp(400px,38vw,500px);overflow:hidden;border-radius:28px 28px 0 0;border:1px solid rgba(255,255,255,.24);border-bottom:0;background:#000;-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}
-.app .phone img{width:100%}.app h3{margin:18px 0 6px}.app p{font-size:16px}.small{font-size:14px;margin-top:32px}
-.qa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:40px}
-details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
-summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:68px;font-size:19px;font-weight:500}
-summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:28px;font-weight:300;color:var(--muted)}details[open] summary::after{content:"–"}
-details p{padding:0 40px 24px 0}
-.start{background:var(--green);color:var(--dark)}.start .in{display:flex;flex-wrap:wrap;gap:32px;align-items:end;justify-content:space-between}
-.start p{color:#0d240a;margin-top:14px;max-width:34em}.start .main{background:var(--dark);color:#fff;border-color:var(--dark)}.start .btn:not(.main){border-color:rgba(0,0,0,.45)}
-footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:32px;color:var(--muted);font-size:15px}footer a{display:inline-flex;align-items:center;min-height:44px}footer span{margin-right:auto;display:inline-flex;align-items:center}
-@media(max-width:1000px){.app{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding-inline:20px;scroll-padding:20px;scrollbar-width:none}.app>div{flex:0 0 min(270px,74vw);scroll-snap-align:start}.app .phone{height:430px}}
-@media(max-width:760px){nav .in{gap:10px}.logo{font-size:0;gap:0}nav .hide{display:none}.hero{grid-template-columns:minmax(0,1fr);min-height:0}.hero>div{height:min(400px,52svh)}.hero>div img{object-position:62% 12%}.hero section{padding:28px 20px 48px;gap:18px}.hero p{font-size:17px}.titles .in,.steps,.qa{grid-template-columns:minmax(0,1fr)}.btns{width:100%}.btns .btn{flex:1 1 100%}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-
-/* ── Motion. Only with "move" on the page: set by the script when the visitor hasn't asked for less motion. ── */
-:root{--out:cubic-bezier(.2,.75,.2,1)}
-#read{position:absolute;left:0;bottom:-1px;width:100%;height:2px;background:var(--green);transform:scaleX(0);transform-origin:left}
-.hero>div>div{position:absolute;inset:0 0 -40px}
-.word{display:inline-block;overflow:hidden;padding:.08em .04em .2em;margin:-.08em -.04em -.2em;vertical-align:top}.word i{display:inline-block;font-style:normal}
-.move .word i{animation:up .9s var(--out) both;animation-delay:calc(var(--i)*90ms + .15s)}
-.move .hero>div img{animation:near 2.2s var(--out) both}
-.move .hero section>p,.move .hero .btns{animation:rise .8s var(--out) .55s both}.move .hero .btns{animation-delay:.7s}
-@keyframes up{from{transform:translateY(110%)}}@keyframes near{from{transform:scale(1.14);opacity:.2}}@keyframes rise{from{transform:translateY(24px);opacity:0}}
-.run{overflow:hidden;border-block:1px solid var(--line);padding-block:clamp(18px,2.4vw,32px);white-space:nowrap;font-size:clamp(30px,5vw,68px);font-weight:500;letter-spacing:-.025em;line-height:1.2}
-.run div{display:inline-block;will-change:transform}.run b{color:var(--green);font-weight:500;padding-inline:.35em}
-.move .see{opacity:0;transform:translateY(32px)}.move .see.in-view{opacity:1;transform:none;transition:opacity .8s var(--out),transform .8s var(--out);transition-delay:calc(var(--i,0)*110ms)}
-figure>div{overflow:hidden;border-radius:24px}figure img{border-radius:0}
-.move figure.see{transform:none;opacity:1}.move figure.see>div{clip-path:inset(100% 0 0 round 24px)}.move figure.see img{transform:scale(1.2)}
-.move figure.in-view>div{clip-path:inset(0 round 24px);transition:clip-path 1.1s var(--out);transition-delay:calc(var(--i)*160ms)}.move figure.in-view img{transform:none;transition:transform 1.6s var(--out);transition-delay:calc(var(--i)*160ms)}
-.move figure.see figcaption{opacity:0}.move figure.in-view figcaption{opacity:1;transition:opacity .7s .6s}
-.steps div{position:relative;border-top-color:rgba(255,255,255,.2)}.steps div::before{content:"";position:absolute;left:0;top:-2px;width:100%;height:2px;background:var(--green);transform-origin:left}
-.move .steps .see{transform:none}.move .steps .see::before{transform:scaleX(0)}.move .steps .in-view::before{transform:none;transition:transform .9s ease-in-out;transition-delay:calc(var(--i)*350ms + .1s)}.move .steps .in-view{transition-delay:calc(var(--i)*350ms)}
+html{scroll-behavior:smooth;scroll-padding-top:92px;overflow-x:clip;-webkit-text-size-adjust:100%}
+html{background:var(--paper)}body{margin:0;color:var(--ink);font:18px/1.5 var(--text);font-synthesis:none;overflow-x:clip;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(50% 60% at 96% 30%,var(--glow1),transparent),radial-gradient(46% 60% at 0 90%,var(--glow2),transparent),var(--paper)}
+.glass{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--shine),0 24px 60px -24px var(--shade)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:var(--solid)}}@media(prefers-reduced-transparency:reduce){.glass{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}
+img,canvas{display:block;max-width:100%;height:auto}a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3{font-family:var(--head);font-weight:500;letter-spacing:-.04em;overflow-wrap:break-word;text-wrap:balance}
+h2{font-size:clamp(34px,4.2vw,60px);line-height:1.06}h3{font-size:clamp(22px,1.9vw,26px);line-height:1.12;letter-spacing:-.03em}
+p{text-wrap:pretty}
+.in{width:min(1320px,100%);margin-inline:auto;padding-inline:max(20px,env(safe-area-inset-left))}
+.band{padding-block:clamp(72px,9vw,136px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:28px;border:1px solid var(--edge-strong);background:var(--fill);font-weight:500;text-decoration:none;text-align:center;white-space:nowrap;transition:transform .2s var(--out),background-color .2s}
+.btn:is(.main,.go){background:var(--white);border-color:var(--white);color:var(--on)}
+.btn:active,.tile:active{transform:scale(.97)}
+:is(a,button,summary):focus-visible{outline:3px solid var(--ink);outline-offset:3px}:is(.dark,.end,.bar) :is(a,button):focus-visible{outline-color:var(--white)}
+@media(hover:hover){.btn:is(.main,.go):hover{background:var(--press)}.btn:not(.main,.go):hover{background:var(--line)}}
+/* top */
+nav{position:sticky;top:12px;z-index:5;margin:12px max(12px,calc((100% - 1304px)/2)) -76px;border-radius:34px}
+nav .in{display:flex;align-items:center;gap:28px;height:64px;padding-inline:16px 8px}
+nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.logo{gap:12px;margin-right:auto;font:500 20px/1 var(--head);letter-spacing:-.03em}.logo img{width:36px;height:36px;border-radius:9px}
+.lang{display:flex}.lang button{width:44px;height:44px;border:0;border-radius:22px;background:none;color:var(--soft);font-size:16px}.lang [aria-pressed=true]{background:var(--white);color:var(--on)}
+/* opening: Ania on stage, fading into the page */
+.hero{position:relative;overflow:hidden}
+.hero .pic{position:absolute;inset:0 0 0 auto;width:min(66%,1080px);-webkit-mask:linear-gradient(90deg,transparent 4%,var(--ink) 52%);mask:linear-gradient(90deg,transparent 4%,var(--ink) 52%)}
+.hero .pic img{width:100%;height:100%;object-fit:cover;object-position:70% 12%;-webkit-mask:linear-gradient(0deg,transparent 2%,var(--ink) 48%);mask:linear-gradient(0deg,transparent 2%,var(--ink) 48%)}
+.hero .in{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:clamp(620px,100svh,920px);padding-top:120px}
+.hero h1{font-size:clamp(44px,6.3vw,92px);line-height:1;max-width:8.6em}
+.hero .sub{font-size:clamp(18px,1.5vw,21px);color:var(--soft);max-width:27em;margin:24px 0 32px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:clamp(36px,7vh,72px);padding-block:24px 32px;border-top:1px solid var(--line)}
+.facts li{line-height:1.35;color:var(--soft)}.facts b{display:block;font-weight:500;font-size:clamp(18px,1.6vw,22px);letter-spacing:-.025em;color:var(--ink)}
+/* three questions */
+.ask .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:var(--gap) clamp(24px,5vw,80px);align-items:center}
+.ask .say,.lead{margin-top:20px;max-width:27em;color:var(--soft);font-size:clamp(17px,1.4vw,20px)}
+.ask .obj{position:relative;margin-top:32px}.ask .obj::before{content:"";position:absolute;inset:-14% -10%;z-index:-1;background:radial-gradient(50% 50% at 55% 50%,var(--glow3),transparent)}.ask .obj img{width:min(100%,460px)}
+.quiz{position:relative;border-radius:28px;padding:clamp(20px,2.6vw,36px);display:flex;flex-direction:column;gap:20px}
+.steps{display:grid;flex:1}.q{grid-area:1/1;display:flex;flex-direction:column;gap:20px}
+.js .q:not(.on){visibility:hidden;opacity:0}html:not(.js) .q:not([data-step="0"]){display:none}
+.quiz h3{font-size:clamp(23px,2vw,28px);outline:0}
+.tiles{display:grid;gap:8px}
+.tile{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding:12px 20px;border:1px solid var(--line);border-radius:16px;background:var(--fill);text-align:left;font-size:18px;line-height:1.25;transition:transform .2s var(--out),background-color .2s,border-color .2s}
+.tile::after{content:"";flex:none;width:9px;height:9px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.tile[aria-pressed=true]{border-color:var(--green)}
+@media(hover:hover){.tile:hover{background:var(--line);border-color:var(--edge-strong)}}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;font-size:16px}
+.foot :is(a,button){min-height:44px;display:inline-flex;align-items:center;background:none;border:0;padding:0;white-space:nowrap;text-decoration:underline;text-decoration-color:var(--edge-strong);text-underline-offset:4px}
+.track{display:flex;gap:8px}.track i{width:28px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.track i::after{content:"";display:block;height:100%;background:var(--green);transform:scaleX(0);transform-origin:left;transition:transform .5s var(--out)}.track i.done::after{transform:none}
+.done .msg{color:var(--on);background:var(--white);border-radius:20px 20px 20px 5px;padding:16px 20px;font-size:18px;line-height:1.45;user-select:all}
+.done ul{display:grid;gap:8px}.done li{display:grid;grid-template-columns:20px 1fr;gap:12px}.done li::before{content:"";width:12px;height:7px;margin-top:8px;border:solid var(--green);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.done .btn{width:100%}.done small{font-size:16px;line-height:1.4;color:var(--soft)}
+/* titles */
+.won .in{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--gap) clamp(24px,5vw,80px)}
+.won figure div{overflow:hidden;border-radius:24px}.won img{width:100%;object-fit:cover}.won .big div{height:100%}.won .big img{height:100%;min-height:clamp(420px,52vw,700px);object-position:66% 0}
+.won .t{display:flex;flex-direction:column;justify-content:space-between;gap:48px}.won .small{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:end}.won .small img{aspect-ratio:4/5;object-position:50% 0}.won figcaption{color:var(--soft);line-height:1.4}.won figcaption b{display:block;font-weight:500;color:var(--ink)}
 /* tempo */
-.tempo .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center}
-.tempo svg{display:block;width:min(100%,480px);margin:auto;overflow:visible}.tempo h2+p{margin:18px 0 28px;max-width:32em}
-.tempo ol{list-style:none;margin:0 0 28px;padding:0}.tempo li{display:flex;align-items:baseline;gap:20px;padding:14px 0;border-top:1px solid var(--line);color:var(--muted);transition:color .25s}
-.tempo li b{font-size:34px;font-weight:500;line-height:1;width:1.6em}.tempo li.on{color:#fff}.tempo li.on b{color:var(--green)}
-.tempo button{background:none;color:#fff;font:inherit;cursor:pointer}
-.arc{fill:none;stroke:rgba(255,255,255,.16);stroke-width:10;stroke-linecap:round}.arc.go{stroke:var(--green)}
-/* app screens: drawn over the real pictures, in the pictures' own coordinates */
-.phone{position:relative}.phone svg{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;display:none}.move .phone svg{display:block}
-.phone svg *{transform-box:fill-box}
-.untick,.hush{transition:opacity .25s}.burst{fill:none;stroke:var(--green);stroke-width:6;opacity:0;transform-origin:center}
+.tempo .top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--gap) clamp(24px,5vw,80px);align-items:end}.tempo .lead{margin:0}
+.stage{position:relative;margin-top:clamp(32px,4vw,56px)}.stage::before{content:"";position:absolute;inset:-6% 6% 10%;z-index:-1;background:radial-gradient(50% 50% at 50% 50%,var(--glow3),transparent)}
+.stage .box{position:relative;border-radius:28px;padding:clamp(20px,3vw,44px);overflow:hidden}
+.lift{display:grid;place-items:center;height:clamp(230px,38vw,500px)}.lift img{width:min(100%,900px);will-change:transform}
+.count{position:absolute;right:clamp(20px,3vw,44px);top:clamp(20px,3vw,40px);font:400 clamp(64px,9vw,132px)/.8 var(--head);letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.beat{display:grid;grid-template-columns:2fr 1fr 3fr;gap:8px}.beat div{line-height:1.25;color:var(--soft)}.beat i{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-bottom:12px}.beat i::after{content:"";display:block;height:100%;background:var(--green);transform:scaleX(var(--f,0));transform-origin:left}.beat .on{color:var(--ink)}
+.stop{position:absolute;left:clamp(20px,3vw,44px);top:clamp(16px,2.4vw,32px);min-height:44px;border:0;background:none;padding:0;color:var(--soft);font-size:16px;text-decoration:underline;text-decoration-color:var(--edge-strong);text-underline-offset:4px}
+/* first month */
+.weeks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:clamp(32px,4vw,56px)}
+.weeks li{border-radius:24px;padding:28px;min-height:clamp(220px,21vw,290px);display:flex;flex-direction:column}
+.weeks b{font-weight:400;font-size:16px;color:var(--soft);margin-bottom:auto}.weeks h3{margin:40px 0 8px}.weeks p{color:var(--soft)}
+/* app */
+.app{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-top:clamp(36px,5vw,64px)}
+.app p{color:var(--soft)}.phone{position:relative;height:clamp(400px,38vw,520px);overflow:hidden;border-radius:30px 30px 0 0;border:1px solid var(--edge);border-bottom:0;background:var(--paper);-webkit-mask:linear-gradient(var(--ink) 80%,transparent);mask:linear-gradient(var(--ink) 80%,transparent)}
+.phone img{width:100%}.app h3{margin:20px 0 8px}.app p{font-size:17px}.note{margin-top:32px;font-size:16px}
+.phone svg{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;display:none}.move .phone svg{display:block}.phone svg *{transform-box:fill-box}
+.untick{transition:opacity .25s}.burst{fill:none;stroke:var(--green);stroke-width:6;opacity:0;transform-origin:center}
 .play .untick{opacity:0;transition-delay:calc(var(--n)*.55s + .5s)}.play .burst{animation:burst .6s var(--out) calc(var(--n)*.55s + .5s)}@keyframes burst{from{opacity:1;transform:scale(.9)}to{opacity:0;transform:scale(1.7)}}
 .left{transform-origin:right}.play .left{transform:scaleX(0);transition:transform 2.2s linear .5s}
 .shut{transform-origin:top}.play .shut{transform:scaleY(0);transition:transform .9s var(--out) calc(var(--n)*.16s + .3s)}
 .play .hush{opacity:0;transition:opacity .35s calc(var(--n)*.95s + .5s)}
-.dots circle{fill:#BBC8CF;animation:dot 1s infinite alternate ease-in-out}.dots circle:nth-child(2){animation-delay:.2s}.dots circle:nth-child(3){animation-delay:.4s}@keyframes dot{from{opacity:.25}to{opacity:1}}
-.dots{opacity:0}.play .dots{animation:type .9s linear calc(var(--n)*.95s - .45s)}@keyframes type{0%,99%{opacity:1}}
+.dots{opacity:0;fill:var(--ice)}.play .dots{animation:type .9s linear calc(var(--n)*.95s - .45s)}@keyframes type{0%,99%{opacity:1}}
 .scan{opacity:0}.play .scan{animation:scan 1.5s ease-in-out .5s 2}@keyframes scan{0%{transform:translateY(0);opacity:0}15%,85%{opacity:1}100%{transform:translateY(330px);opacity:0}}
-.tap{fill:rgba(0,5,4,.28);opacity:0;transform-origin:center}.play .tap{animation:tap .8s ease-out .15s}@keyframes tap{from{opacity:1;transform:scale(.2)}to{opacity:0;transform:scale(1.5)}}
-.move details[open] p{animation:rise .45s var(--out)}
-.btn{transition:transform .2s var(--out),background-color .2s}@media(hover:hover){.move .btn:hover{transform:translateY(-2px)}.move .app>div .phone{transition:transform .5s var(--out)}.move .app>div:hover .phone{transform:translateY(-8px)}}
-.move .start.see{opacity:1;transform:none;clip-path:inset(48px 5% round 40px)}.move .start.in-view{clip-path:inset(0);transition:clip-path 1.1s var(--out)}
-@media(max-width:760px){.tempo .in{grid-template-columns:minmax(0,1fr)}.tempo svg{width:min(100%,340px)}.tempo .pic{order:-1}}
-nav{background:#000504}
-@media(max-width:760px){.start .in>div{width:100%!important}}
+.tap{fill:color-mix(in srgb,var(--ink) 28%,transparent);opacity:0;transform-origin:center}.play .tap{animation:tap .8s ease-out .15s}@keyframes tap{from{opacity:1;transform:scale(.2)}to{opacity:0;transform:scale(1.5)}}
+/* questions */
+.qa{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--gap) clamp(24px,5vw,72px)}
+.faq{border-radius:28px;padding:8px clamp(20px,2.4vw,32px)}details+details{border-top:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:68px;cursor:pointer;list-style:none;font:500 clamp(19px,1.6vw,22px)/1.2 var(--head);letter-spacing:-.025em}summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:20px;height:20px;background:linear-gradient(var(--ink),var(--ink)) center/20px 2px no-repeat,linear-gradient(var(--ink),var(--ink)) center/2px 20px no-repeat}details[open] summary::after{background:linear-gradient(var(--ink),var(--ink)) center/20px 2px no-repeat}
+details p{padding:0 clamp(0px,4vw,48px) 28px 0;color:var(--soft);max-width:36em}
+/* end */
+.end{position:relative;overflow:hidden}.end::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(38% 46% at 78% 52%,var(--glow3),transparent)}
+.end .in{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--gap);align-items:center;padding-block:clamp(56px,7vw,110px)}
+.end h2{font-size:clamp(44px,6.3vw,92px);line-height:1}.end .lead{margin:24px 0 32px}.end img{width:min(100%,440px);margin-inline:auto}
+footer{border-top:1px solid var(--line)}footer .in{display:flex;flex-wrap:wrap;gap:4px 28px;padding-block:28px;font-size:16px}footer a,footer span.n{display:inline-flex;align-items:center;min-height:44px}footer span.n{margin-right:auto}
+.bar{position:fixed;inset:auto 12px calc(12px + env(safe-area-inset-bottom));z-index:6;padding:8px;border-radius:36px;transition:transform .35s var(--out)}.js .bar:not(.up){transform:translateY(110%);visibility:hidden;transition:transform .35s var(--out),visibility 0s .35s}.bar .btn{width:100%}
+.word{display:inline-block;will-change:transform}
+@media(min-width:761px){.bar{display:none}}
+@media(max-width:1020px){.foot:has(#back:not([hidden])) #direct{display:none}.lift{padding-top:56px;height:clamp(230px,44vw,440px)}.lift img{width:min(100%,560px)}.app{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding-inline:20px;scroll-padding:20px;scrollbar-width:none}.app>div{flex:0 0 min(280px,76vw);scroll-snap-align:start}.phone{height:440px}nav .hide{display:none}}
+@media(max-width:760px){:root{--gap:16px}body{font-size:17px}nav .in{gap:8px;height:60px}.logo span{display:none}nav .btn{min-height:44px;padding:0 16px}
+.hero .pic{inset:0 0 auto;width:100%;height:78svh;overflow:hidden;-webkit-mask:linear-gradient(0deg,transparent 3%,var(--ink) 42%);mask:linear-gradient(0deg,transparent 3%,var(--ink) 42%)}.hero .pic::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,color-mix(in srgb,var(--paper) 70%,transparent) 20%,transparent 66%)}.hero .pic img{-webkit-mask:none;mask:none}.hero .pic img{object-position:74% 0}.hero .in{min-height:0;padding-top:46svh}.hero .sub{margin:16px 0 24px}.hero .btn{width:100%}.facts{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:32px}
+.ask .in,.won .in,.tempo .top,.weeks,.qa,.end .in{grid-template-columns:minmax(0,1fr)}.ask .obj{display:none}.ask .quiz{margin-top:16px}.quiz,.stage .box{border-radius:24px}.won .big img{min-height:0;aspect-ratio:4/5}.won .t{gap:32px}.weeks li{min-height:0}.weeks h3{margin-top:24px}.lift{height:250px;padding-top:40px}
+.end .btns .btn{width:100%}.end img{width:260px}.btn{padding:0 20px}footer .in{padding-bottom:100px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
 <body>
-<nav aria-label="Main"><i id="read" aria-hidden="true"></i><div class="in">
-  <a class="logo" href="#top"><img src="../icon-192.png" alt="">Train with Ania</a>
-  <a class="hide" href="#how"><span lang="pl">Jak to działa</span><span lang="en">How it works</span></a><a class="hide" href="#tempo">2-1-3</a><a class="hide" href="#app"><span lang="pl">Aplikacja</span><span lang="en">The app</span></a><a class="hide" href="#questions"><span lang="pl">Pytania</span><span lang="en">Questions</span></a>
+<nav class="glass" aria-label="Main"><div class="in">
+  <a class="logo" href="#top"><img src="../icon-192.png" alt="Train with Ania" width="36" height="36"><span>Train with Ania</span></a>
+  <a class="hide" href="#tempo"><span lang="pl">Metoda</span><span lang="en">Method</span></a><a class="hide" href="#app"><span lang="pl">Aplikacja</span><span lang="en">The app</span></a><a class="hide" href="#questions"><span lang="pl">Pytania</span><span lang="en">Questions</span></a>
   <div class="lang" role="group" aria-label="Język / Language"><button type="button" data-set="pl" aria-label="Polski">PL</button><button type="button" data-set="en" aria-label="English">EN</button></div>
-  <a class="btn" href="../"><span lang="pl">Zaloguj</span><span lang="en">Sign in</span></a>
+  <a class="btn" href="../" style="min-height:44px"><span lang="pl">Zaloguj</span><span lang="en">Sign in</span></a>
 </div></nav>
 <main id="top">
-<div class="hero">
-  <div><div id="drift"><img src="img/ania-stage.webp" alt="Ania on stage, laughing and flexing her arm" data-pl="Ania na scenie, roześmiana, napina ramię" fetchpriority="high"></div></div>
-  <section>
-    <h1><span lang="pl">Zacznij swoją najsilniejszą dekadę</span><span lang="en">Start your strongest decade</span></h1>
-    <p><span lang="pl">Coaching online dla kobiet 40+ z Anią, dwukrotną Miss Natural Olympia 2026. Trening siłowy, jedzenie bez głodzenia i praca z głową, po polsku lub angielsku.</span><span lang="en">Online coaching for women 40+ with Ania, two-time Miss Natural Olympia 2026. Strength training, eating without starving and work on your mindset, in Polish or English.</span></p>
-    <div class="btns"><a class="btn main" href="https://ig.me/m/trenerkaania" target="_blank" rel="noopener"><span lang="pl">Umów darmową rozmowę</span><span lang="en">Ask for a free call</span></a><a class="btn" href="#how"><span lang="pl">Zobacz, jak to działa</span><span lang="en">See how it works</span></a></div>
-  </section>
-</div>
-
-<div class="run" aria-hidden="true"><div id="slide"><span lang="pl">Nigdy nie jest za późno</span><span lang="en">It’s never too late</span><b>2-1-3</b>2× Miss Natural Olympia<b>40+</b>#TrainWithAnia<b>2-1-3</b><span lang="pl">Nigdy nie jest za późno</span><span lang="en">It’s never too late</span><b>2-1-3</b>2× Miss Natural Olympia<b>40+</b>#TrainWithAnia<b>2-1-3</b><span lang="pl">Nigdy nie jest za późno</span><span lang="en">It’s never too late</span><b>2-1-3</b>2× Miss Natural Olympia<b>40+</b>#TrainWithAnia<b>2-1-3</b></div></div>
-
-<section class="band titles"><div class="in">
-  <h2 class="see"><span lang="pl">Wie, ile pracy wymaga silne ciało</span><span lang="en">She knows the work a strong body takes</span></h2>
-  <figure class="see"><div><img src="img/olympia.webp" alt="Ania with a gold medal and the British flag at the Natural Olympia" data-pl="Ania ze złotym medalem i brytyjską flagą na Natural Olympia" loading="lazy"></div><figcaption><b>2× Miss Natural Olympia 2026</b><span lang="pl">Kategorie Bikini i Sport Model</span><span lang="en">Bikini and Sport Model</span></figcaption></figure>
-  <figure class="see"><div><img src="img/inba.webp" alt="Ania on stage holding up her INBA Global Champion medal" data-pl="Ania na scenie pokazuje medal INBA Global Champion" loading="lazy"></div><figcaption><b>INBA Global Champion</b><span lang="pl">Kulturystyka naturalna</span><span lang="en">Natural bodybuilding</span></figcaption></figure>
+<section class="hero"><div class="pic"><img src="img/ania-stage.webp" alt="Ania on stage, laughing and flexing her arm" data-pl="Ania na scenie, roześmiana, napina ramię" width="935" height="870" fetchpriority="high"></div><div class="in">
+  <h1><span lang="pl">Zacznij swoją najsilniejszą dekadę</span><span lang="en">Start your strongest decade</span></h1>
+  <p class="sub"><span lang="pl">Coaching online dla kobiet 40+ z Anią, po polsku lub angielsku.</span><span lang="en">Online coaching with Ania for women 40+, in Polish or English.</span></p>
+  <div class="btns"><a class="btn go" href="#start" data-start><span lang="pl">Umów darmową rozmowę</span><span lang="en">Get my free call</span></a><a class="btn" href="#tempo"><span lang="pl">Zobacz metodę</span><span lang="en">See the method</span></a></div>
+  <ul class="facts"><li><b>2× Miss Natural Olympia 2026</b><span lang="pl">Bikini i Sport Model</span><span lang="en">Bikini and Sport Model</span></li><li><b>INBA Global Champion</b><span lang="pl">Naturalna kulturystyka</span><span lang="en">Natural bodybuilding</span></li><li><b><span lang="pl">20 minut za darmo</span><span lang="en">20 minutes, free</span></b><span lang="pl">Pierwsza rozmowa z Anią</span><span lang="en">Your first call with Ania</span></li></ul>
 </div></section>
 
-<section class="band blue" id="how"><div class="in">
-  <h2 class="see"><span lang="pl">Zaczynasz tam, gdzie jesteś</span><span lang="en">You start where you are</span></h2>
-  <div class="steps">
-    <div class="see"><h3><span lang="pl">Darmowa rozmowa</span><span lang="en">A free call</span></h3><p><span lang="pl">20 minut online o Twoich celach i o tym, co Cię dotąd blokowało. Bez zobowiązań.</span><span lang="en">20 minutes online about your goals and what has held you back. No obligation.</span></p></div>
-    <div class="see"><h3><span lang="pl">Plan tylko dla Ciebie</span><span lang="en">A plan just for you</span></h3><p><span lang="pl">Trening i jedzenie dopasowane do Twojego poziomu, stawów, grafiku i sprzętu. W domu lub na siłowni.</span><span lang="en">Training and food built around your level, joints, schedule and equipment. At home or in a gym.</span></p></div>
-    <div class="see"><h3><span lang="pl">Wsparcie co tydzień</span><span lang="en">Support every week</span></h3><p><span lang="pl">Wysyłasz krótkie podsumowanie tygodnia. Ania odpisuje, poprawia plan i pomaga, gdy motywacja znika.</span><span lang="en">You send a short weekly check-in. Ania replies, adjusts the plan and helps when motivation fades.</span></p></div>
+<section class="band ask"><div class="in">
+  <div><h2><span lang="pl">Umów darmową rozmowę</span><span lang="en">Book your free call</span></h2><p class="say"><span lang="pl">Odpowiedz na trzy pytania, a wiadomość do Ani napisze się sama. Wyślesz ją na Instagramie.</span><span lang="en">Answer three questions and your message to Ania writes itself. You send it on Instagram.</span></p><div class="obj"><img src="img/3d/dumbbell.webp" alt="" width="900" height="600" loading="lazy"></div></div>
+  <div class="quiz glass" id="start">
+    <div class="steps">
+      <div class="q" data-step="0" role="group" aria-labelledby="q0"><h3 id="q0" tabindex="-1"><span lang="pl">Jaki jest Twój główny cel?</span><span lang="en">What’s your main goal?</span></h3><div class="tiles"><button type="button" class="tile" data-q="goal" data-v="belly"><span lang="pl">Płaski brzuch</span><span lang="en">Flat stomach</span></button><button type="button" class="tile" data-q="goal" data-v="glutes"><span lang="pl">Jędrne pośladki</span><span lang="en">Firm glutes</span></button><button type="button" class="tile" data-q="goal" data-v="strength"><span lang="pl">Siła i energia</span><span lang="en">Strength and energy</span></button><button type="button" class="tile" data-q="goal" data-v="confidence"><span lang="pl">Pewność siebie</span><span lang="en">Confidence</span></button></div></div>
+      <div class="q" data-step="1" role="group" aria-labelledby="q1"><h3 id="q1" tabindex="-1"><span lang="pl">Gdzie chcesz trenować?</span><span lang="en">Where do you want to train?</span></h3><div class="tiles"><button type="button" class="tile" data-q="place" data-v="home"><span lang="pl">W domu</span><span lang="en">At home</span></button><button type="button" class="tile" data-q="place" data-v="gym"><span lang="pl">Na siłowni</span><span lang="en">At the gym</span></button><button type="button" class="tile" data-q="place" data-v="new"><span lang="pl">Jeszcze nie trenuję</span><span lang="en">I don’t train yet</span></button></div></div>
+      <div class="q" data-step="2" role="group" aria-labelledby="q2"><h3 id="q2" tabindex="-1"><span lang="pl">Co Cię dotąd blokowało?</span><span lang="en">What has held you back?</span></h3><div class="tiles"><button type="button" class="tile" data-q="block" data-v="time"><span lang="pl">Brak czasu</span><span lang="en">No time</span></button><button type="button" class="tile" data-q="block" data-v="motivation"><span lang="pl">Motywacja znika</span><span lang="en">Motivation fades</span></button><button type="button" class="tile" data-q="block" data-v="food"><span lang="pl">Nie wiem, co jeść</span><span lang="en">Not sure what to eat</span></button><button type="button" class="tile" data-q="block" data-v="pain"><span lang="pl">Ból lub urazy</span><span lang="en">Pain or injuries</span></button></div></div>
+      <div class="q done" data-step="3" role="group" aria-labelledby="q3"><h3 id="q3" tabindex="-1"><span lang="pl">Twoja wiadomość do Ani jest gotowa</span><span lang="en">Your message to Ania is ready</span></h3><p class="msg" id="msg"></p><ul id="plan"></ul><a class="btn main" id="send" href="https://ig.me/m/trenerkaania" target="_blank" rel="noopener"><span lang="pl">Skopiuj i otwórz Instagram</span><span lang="en">Copy and open Instagram</span></a><small id="tip" role="status"><span lang="pl">Wklej wiadomość na czacie i wyślij.</span><span lang="en">Paste the message in the chat and send it.</span></small></div>
+    </div>
+    <div class="foot"><span class="track" aria-hidden="true"><i></i><i></i><i></i></span><button type="button" id="back" hidden><span lang="pl">Wstecz</span><span lang="en">Back</span></button><a id="direct" href="https://ig.me/m/trenerkaania" target="_blank" rel="noopener"><span lang="pl">Napisz do Ani od razu</span><span lang="en">Message Ania right away</span></a></div>
   </div>
+</div></section>
+
+<section class="band won"><div class="in">
+  <figure class="big rise"><div><img src="img/olympia.webp" alt="Ania smiling with her Natural Olympia medal and the British flag" data-pl="Uśmiechnięta Ania z medalem Natural Olympia i brytyjską flagą" width="1000" height="800" loading="lazy"></div></figure>
+  <div class="t"><div><h2><span lang="pl">Trenujesz z mistrzynią</span><span lang="en">Train with a champion</span></h2><p class="lead"><span lang="pl">Ania dwa razy zdobyła tytuł Miss Natural Olympia 2026. Wie, ile pracy wymaga silne, naturalne ciało i jak wiele dzieje się w głowie.</span><span lang="en">Ania is two-time Miss Natural Olympia 2026. She knows how much work a strong, natural body takes, and how much of it happens in your head.</span></p></div>
+  <figure class="small rise"><div><img src="img/inba.webp" alt="Ania holding up her INBA Global Champion medal" data-pl="Ania pokazuje medal INBA Global Champion" width="940" height="752" loading="lazy"></div><figcaption><b>INBA Global Champion</b><span lang="pl">Ania z medalem</span><span lang="en">Ania with her medal</span></figcaption></figure></div>
 </div></section>
 
 <section class="band tempo" id="tempo"><div class="in">
-  <div>
-    <h2 class="see"><span lang="pl">Jakość, nie ilość: tempo 2-1-3</span><span lang="en">Quality, not quantity: the 2-1-3 tempo</span></h2>
-    <p><span lang="pl">10 dokładnych powtórzeń daje więcej niż 30 niedbałych. Zrób jedno razem z animacją.</span><span lang="en">10 careful reps beat 30 sloppy ones. Try one along with the animation.</span></p>
-    <ol id="phases"><li><b>2 s</b><span lang="pl">unoś</span><span lang="en">lift</span></li><li><b>1 s</b><span lang="pl">trzymaj</span><span lang="en">hold</span></li><li><b>3 s</b><span lang="pl">opuszczaj</span><span lang="en">lower</span></li></ol>
-    <button class="btn" type="button" id="stop" hidden><span class="p"><span lang="pl">Zatrzymaj animację</span><span lang="en">Pause the animation</span></span><span class="g" hidden><span lang="pl">Włącz animację</span><span lang="en">Play the animation</span></span></button>
-  </div>
-  <div class="pic"><svg viewBox="0 0 480 480" role="img" aria-label="2-1-3">
-    <g id="ring" transform="rotate(-90 240 240)"></g><circle id="ball" r="13" fill="#fff" cx="240" cy="30"/>
-    <g id="bar" transform="translate(0 210)"><rect x="96" y="-5" width="288" height="10" rx="5" fill="#BBC8CF"/>
-      <rect x="128" y="-52" width="24" height="104" rx="8" fill="#5DCE40"/><rect x="104" y="-36" width="18" height="72" rx="7" fill="#fff"/>
-      <rect x="328" y="-52" width="24" height="104" rx="8" fill="#5DCE40"/><rect x="358" y="-36" width="18" height="72" rx="7" fill="#fff"/></g>
-    <text id="num" x="240" y="378" text-anchor="middle" fill="#fff" font-size="104" font-weight="500" font-family="Public Sans,system-ui,sans-serif">2</text>
-  </svg></div>
+  <div class="top"><h2><span lang="pl">10 dobrych powtórzeń, nie 30 byle jakich</span><span lang="en">10 good reps, not 30 sloppy ones</span></h2><p class="lead"><span lang="pl">To tempo 2-1-3 Ani: dwie sekundy w górę, jedna zatrzymania, trzy w dół.</span><span lang="en">This is Ania’s 2-1-3 tempo: two seconds up, a one-second hold, three seconds down.</span></p></div>
+  <div class="stage"><div class="box glass"><button class="stop" type="button" id="stop" hidden><span class="p"><span lang="pl">Zatrzymaj animację</span><span lang="en">Pause the animation</span></span><span class="g" hidden><span lang="pl">Włącz animację</span><span lang="en">Play the animation</span></span></button><div class="count" id="num" aria-hidden="true">2</div>
+    <div class="lift"><img id="lift" src="img/3d/barbell.webp" alt="" width="1400" height="700" loading="lazy"></div>
+    <div class="beat" id="beat"><div><i></i><span lang="pl">2 s w górę</span><span lang="en">2 s up</span></div><div><i></i><span lang="pl">1 s stop</span><span lang="en">1 s hold</span></div><div><i></i><span lang="pl">3 s w dół</span><span lang="en">3 s down</span></div></div></div></div>
 </div></section>
 
-<section class="band" id="app"><div class="in">
-  <h2 class="see"><span lang="pl">Cały plan w jednej aplikacji</span><span lang="en">Your whole plan in one app</span></h2>
+<section class="band month" id="how"><div class="in">
+  <h2><span lang="pl">Twój pierwszy miesiąc</span><span lang="en">Your first month</span></h2>
+  <ol class="weeks">
+    <li class="rise glass"><b><span lang="pl">Tydzień 1, za darmo</span><span lang="en">Week 1, free</span></b><h3><span lang="pl">Rozmowa</span><span lang="en">A call</span></h3><p><span lang="pl">20 minut o Twoich celach i o tym, co Cię blokowało.</span><span lang="en">20 minutes about your goals and what held you back.</span></p></li>
+    <li class="rise glass"><b><span lang="pl">Tydzień 1</span><span lang="en">Week 1</span></b><h3><span lang="pl">Twój plan</span><span lang="en">Your plan</span></h3><p><span lang="pl">Trening i jedzenie pod Twoje ciało, grafik i sprzęt.</span><span lang="en">Training and food for your body, schedule and equipment.</span></p></li>
+    <li class="rise glass"><b><span lang="pl">Tygodnie od 2 do 4</span><span lang="en">Weeks 2 to 4</span></b><h3><span lang="pl">Trening i praca z głową</span><span lang="en">Training and mindset work</span></h3><p><span lang="pl">Co tydzień piszesz, jak poszło, a Ania poprawia plan wraz z Twoimi postępami.</span><span lang="en">You tell Ania how each week went, and she adjusts the plan as you progress.</span></p></li>
+  </ol>
+</div></section>
+
+<section class="band dark" id="app"><div class="in">
+  <h2><span lang="pl">Cały plan w Twoim telefonie</span><span lang="en">Your whole plan on your phone</span></h2>
   <div class="app" tabindex="0" role="region" aria-label="App">
-    <div class="see"><div class="phone"><img src="img/workout.webp" alt="Workout screen with sets, weights and reps ticked off" data-pl="Ekran treningu z seriami, ciężarami i powtórzeniami" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><rect class="left" width="640" height="7" fill="#1A2224"/><g class="untick" style="--n:0"><circle cx="543" cy="537" r="38" fill="#2C3437"/><path d="M531 537l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:0" cx="543" cy="537" r="38"/><g class="untick" style="--n:1"><circle cx="543" cy="638" r="38" fill="#2C3437"/><path d="M531 638l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:1" cx="543" cy="638" r="38"/><g class="untick" style="--n:2"><circle cx="543" cy="950" r="38" fill="#2C3437"/><path d="M531 950l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:2" cx="543" cy="950" r="38"/><g class="untick" style="--n:3"><circle cx="543" cy="1053" r="38" fill="#2C3437"/><path d="M531 1053l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:3" cx="543" cy="1053" r="38"/></svg></div><h3><span lang="pl">Trenuj</span><span lang="en">Train</span></h3><p><span lang="pl">Widzisz, ile podniosłaś ostatnio, i odhaczasz każdą serię. Działa też bez zasięgu.</span><span lang="en">See what you lifted last time and tick off each set. It works without signal too.</span></p></div>
-    <div class="see"><div class="phone"><img src="img/food.webp" alt="Food screen with a daily calorie target" data-pl="Ekran jedzenia z dziennym celem kalorii" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><defs><linearGradient id="sg" x2="0" y2="1"><stop stop-color="#5DCE40" stop-opacity="0"/><stop offset="1" stop-color="#5DCE40" stop-opacity=".55"/></linearGradient></defs><circle class="tap" cx="320" cy="913" r="60"/><g class="scan"><rect x="380" y="272" width="186" height="60" fill="url(#sg)"/><rect x="380" y="330" width="186" height="4" fill="#86E36C"/></g></svg></div><h3><span lang="pl">Jedz</span><span lang="en">Eat</span></h3><p><span lang="pl">Jeden dzienny cel. Posiłki zapisujesz ręcznie albo ze zdjęcia.</span><span lang="en">One daily target. Log meals by hand or from a photo.</span></p></div>
-    <div class="see"><div class="phone"><img src="img/progress.webp" alt="Progress screen with workouts per week and weight lifted" data-pl="Ekran postępów z treningami w tygodniu i podniesionym ciężarem" loading=lazy><svg viewBox="0 0 640 3400" aria-hidden="true"><defs><linearGradient id="cg" x2="0" y2="1"><stop stop-color="#181D1F"/><stop offset="1" stop-color="#101418"/></linearGradient></defs><rect class="shut" style="--n:0" x="323" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:1" x="391" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:2" x="457" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:3" x="523" y="524" width="63" height="214" fill="url(#cg)"/></svg></div><h3><span lang="pl">Postępy</span><span lang="en">Progress</span></h3><p><span lang="pl">Zobacz, jak zmieniają się Twoja siła, treningi i waga.</span><span lang="en">Watch your strength, training and weight change over time.</span></p></div>
-    <div class="see"><div class="phone"><img src="img/chat.webp" alt="Chat with Ania about a workout and a meal" data-pl="Czat z Anią o treningu i posiłku" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><rect class="hush" style="--n:0" x="0" y="440" width="640" height="164" fill="#000504"/><rect class="hush" style="--n:1" x="0" y="604" width="640" height="176" fill="#000504"/><rect class="hush" style="--n:2" x="0" y="780" width="640" height="155" fill="#000504"/><rect class="hush" style="--n:3" x="0" y="935" width="640" height="265" fill="#000504"/><g class="dots" style="--n:1"><circle cx="58" cy="720" r="8"/><circle cx="84" cy="720" r="8"/><circle cx="110" cy="720" r="8"/></g><g class="dots" style="--n:2"><circle cx="58" cy="850" r="8"/><circle cx="84" cy="850" r="8"/><circle cx="110" cy="850" r="8"/></g><g class="dots" style="--n:3"><circle cx="58" cy="1080" r="8"/><circle cx="84" cy="1080" r="8"/><circle cx="110" cy="1080" r="8"/></g></svg></div><h3><span lang="pl">Pisz do Ani</span><span lang="en">Talk to Ania</span></h3><p><span lang="pl">Zadaj pytanie albo wyślij zdjęcie, prosto w aplikacji.</span><span lang="en">Ask a question or send a photo, right in the app.</span></p></div>
+    <div><div class="phone"><img src="img/workout.webp" alt="Workout screen with sets, weights and reps ticked off" data-pl="Ekran treningu z seriami, ciężarami i powtórzeniami" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><rect class="left" width="640" height="7" fill="#1A2224"/><g class="untick" style="--n:0"><circle cx="543" cy="537" r="38" fill="#2C3437"/><path d="M531 537l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:0" cx="543" cy="537" r="38"/><g class="untick" style="--n:1"><circle cx="543" cy="638" r="38" fill="#2C3437"/><path d="M531 638l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:1" cx="543" cy="638" r="38"/><g class="untick" style="--n:2"><circle cx="543" cy="950" r="38" fill="#2C3437"/><path d="M531 950l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:2" cx="543" cy="950" r="38"/><g class="untick" style="--n:3"><circle cx="543" cy="1053" r="38" fill="#2C3437"/><path d="M531 1053l9 9 16-17" fill="none" stroke="#BBC8CF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="burst" style="--n:3" cx="543" cy="1053" r="38"/></svg></div><h3><span lang="pl">Trenuj</span><span lang="en">Train</span></h3><p><span lang="pl">Widzisz, ile podniosłaś ostatnio, i odhaczasz każdą serię. Działa też bez zasięgu.</span><span lang="en">See what you lifted last time and tick off each set. It works without signal too.</span></p></div>
+    <div><div class="phone"><img src="img/food.webp" alt="Food screen with a daily calorie target" data-pl="Ekran jedzenia z dziennym celem kalorii" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><defs><linearGradient id="sg" x2="0" y2="1"><stop stop-color="#5DCE40" stop-opacity="0"/><stop offset="1" stop-color="#5DCE40" stop-opacity=".55"/></linearGradient></defs><circle class="tap" cx="320" cy="913" r="60"/><g class="scan"><rect x="380" y="272" width="186" height="60" fill="url(#sg)"/><rect x="380" y="330" width="186" height="4" fill="#86E36C"/></g></svg></div><h3><span lang="pl">Jedz</span><span lang="en">Eat</span></h3><p><span lang="pl">Jeden dzienny cel. Posiłki zapisujesz ręcznie albo ze zdjęcia.</span><span lang="en">One daily target. Log meals by hand or from a photo.</span></p></div>
+    <div><div class="phone"><img src="img/progress.webp" alt="Progress screen with workouts per week and weight lifted" data-pl="Ekran postępów z treningami w tygodniu i podniesionym ciężarem" loading=lazy><svg viewBox="0 0 640 3400" aria-hidden="true"><defs><linearGradient id="cg" x2="0" y2="1"><stop stop-color="#181D1F"/><stop offset="1" stop-color="#101418"/></linearGradient></defs><rect class="shut" style="--n:0" x="323" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:1" x="391" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:2" x="457" y="524" width="63" height="214" fill="url(#cg)"/><rect class="shut" style="--n:3" x="523" y="524" width="63" height="214" fill="url(#cg)"/></svg></div><h3><span lang="pl">Postępy</span><span lang="en">Progress</span></h3><p><span lang="pl">Zobacz, jak zmieniają się Twoja siła, treningi i waga.</span><span lang="en">Watch your strength, training and weight change over time.</span></p></div>
+    <div><div class="phone"><img src="img/chat.webp" alt="Chat with Ania about a workout and a meal" data-pl="Czat z Anią o treningu i posiłku" loading=lazy><svg viewBox="0 0 640 1386" aria-hidden="true"><rect class="hush" style="--n:0" x="0" y="440" width="640" height="164" fill="#000504"/><rect class="hush" style="--n:1" x="0" y="604" width="640" height="176" fill="#000504"/><rect class="hush" style="--n:2" x="0" y="780" width="640" height="155" fill="#000504"/><rect class="hush" style="--n:3" x="0" y="935" width="640" height="265" fill="#000504"/><g class="dots" style="--n:1"><circle cx="58" cy="720" r="8"/><circle cx="84" cy="720" r="8"/><circle cx="110" cy="720" r="8"/></g><g class="dots" style="--n:2"><circle cx="58" cy="850" r="8"/><circle cx="84" cy="850" r="8"/><circle cx="110" cy="850" r="8"/></g><g class="dots" style="--n:3"><circle cx="58" cy="1080" r="8"/><circle cx="84" cy="1080" r="8"/><circle cx="110" cy="1080" r="8"/></g></svg></div><h3><span lang="pl">Pisz do Ani</span><span lang="en">Talk to Ania</span></h3><p><span lang="pl">Zadaj pytanie albo wyślij zdjęcie, prosto w aplikacji.</span><span lang="en">Ask a question or send a photo, right in the app.</span></p></div>
   </div>
-  <p class="small"><span lang="pl">Prawdziwe ekrany aplikacji, z wymyśloną klientką. Aplikacja jest na razie po angielsku.</span><span lang="en">Real app screens, shown with a made-up client. The app is in English for now.</span></p>
+  
+  <p class="note"><span lang="pl">Prawdziwe ekrany aplikacji, z wymyśloną klientką. Aplikacja jest na razie po angielsku.</span><span lang="en">Real app screens, shown with a made-up client. The app is in English for now.</span></p>
 </div></section>
 
-<section class="band" id="questions" style="padding-top:0"><div class="in qa">
-  <h2 class="see"><span lang="pl">Zanim napiszesz</span><span lang="en">Before you write</span></h2>
-  <div>
-    <details open><summary><span lang="pl">Czy nie jestem za stara?</span><span lang="en">Am I too old to start?</span></summary><p><span lang="pl">Nigdy nie jest za późno. Program jest dla kobiet 40+ i zaczynasz dokładnie tam, gdzie jesteś.</span><span lang="en">It’s never too late. The program is for women 40+ and you start exactly where you are.</span></p></details>
-    <details><summary><span lang="pl">Mam problem z kolanami</span><span lang="en">I have bad knees</span></summary><p><span lang="pl">Ania dobiera ćwiczenia tak, by omijały ból. Każdy uraz możesz wpisać w aplikacji, a Ania widzi go, gdy układa Twój plan. Przy schorzeniach zapytaj też lekarza.</span><span lang="en">Ania chooses exercises that avoid the pain. You can write any injury down in the app and she sees it when she plans for you. With a medical condition, ask your doctor too.</span></p></details>
-    <details><summary><span lang="pl">Czy będę się głodzić?</span><span lang="en">Will I have to starve?</span></summary><p><span lang="pl">Nie. Uczysz się, jak działa deficyt kaloryczny, i jesz to, co lubisz, bez listy zakazanych produktów.</span><span lang="en">No. You learn how a calorie deficit works and eat food you enjoy, with no list of banned foods.</span></p></details>
-    <details><summary><span lang="pl">Mieszkam za granicą</span><span lang="en">I live abroad</span></summary><p><span lang="pl">Ania sama jest Polką na emigracji. Współpraca jest w pełni online, z każdego miejsca na świecie.</span><span lang="en">Ania is a Polish woman living abroad herself. Coaching is fully online, from anywhere in the world.</span></p></details>
-    <details><summary><span lang="pl">Ile to kosztuje?</span><span lang="en">What does it cost?</span></summary><p><span lang="pl">Pierwsza rozmowa jest za darmo. Cenę coachingu Ania podaje podczas rozmowy, gdy wie, czego potrzebujesz.</span><span lang="en">The first call is free. Ania tells you the price of coaching on the call, once she knows what you need.</span></p></details>
-    <details><summary><span lang="pl">Kto widzi moje zdjęcia i dane?</span><span lang="en">Who can see my photos and details?</span></summary><p><span lang="pl">Ty i Ania. Inne klientki ich nie widzą, a zdjęcia postępów są dobrowolne.</span><span lang="en">You and Ania. Other clients can’t see them, and progress photos are optional.</span></p></details>
-  </div>
+<section class="band" id="questions"><div class="in qa">
+  <h2><span lang="pl">Zanim napiszesz</span><span lang="en">Before you write</span></h2>
+  <div class="faq glass"><details open><summary><span lang="pl">Czy nie jestem za stara?</span><span lang="en">Am I too old to start?</span></summary><p><span lang="pl">Nie. Program jest dla kobiet 40+ i zaczynasz dokładnie tam, gdzie jesteś.</span><span lang="en">No. The program is for women 40+ and you start exactly where you are.</span></p></details><details><summary><span lang="pl">Mam problem z kolanami</span><span lang="en">I have bad knees</span></summary><p><span lang="pl">Ania dobiera ćwiczenia tak, by omijały ból, i widzi Twoje urazy, gdy układa plan. Przy schorzeniach zapytaj też lekarza.</span><span lang="en">Ania chooses exercises that avoid the pain, and sees your injuries when she plans. With a medical condition, ask your doctor too.</span></p></details><details><summary><span lang="pl">Czy będę się głodzić?</span><span lang="en">Will I have to starve?</span></summary><p><span lang="pl">Nie. Uczysz się, jak działa deficyt kaloryczny, i jesz to, co lubisz.</span><span lang="en">No. You learn how a calorie deficit works and eat food you enjoy.</span></p></details><details><summary><span lang="pl">Mieszkam za granicą</span><span lang="en">I live abroad</span></summary><p><span lang="pl">Ania też jest Polką na emigracji. Wszystko odbywa się online, z każdego miejsca.</span><span lang="en">Ania is a Polish woman living abroad too. Everything happens online, from anywhere.</span></p></details><details><summary><span lang="pl">Ile to kosztuje?</span><span lang="en">What does it cost?</span></summary><p><span lang="pl">Pierwsza rozmowa jest za darmo. Cenę coachingu Ania podaje podczas rozmowy.</span><span lang="en">The first call is free. Ania tells you the price of coaching on the call.</span></p></details><details><summary><span lang="pl">Kto widzi moje zdjęcia i dane?</span><span lang="en">Who can see my photos and details?</span></summary><p><span lang="pl">Ty i Ania. Zdjęcia postępów są dobrowolne.</span><span lang="en">You and Ania. Progress photos are optional.</span></p></details></div>
 </div></section>
 
-<section class="band start see" id="start"><div class="in">
-  <div><h2><span lang="pl">Nigdy nie jest za późno</span><span lang="en">It’s never too late</span></h2><p><span lang="pl">Napisz „SIŁA” na Instagramie i powiedz, jaki masz cel. Ania umówi z Tobą darmową 20-minutową rozmowę.</span><span lang="en">Send “STRONG” on Instagram and say what your goal is. Ania will set up a free 20-minute call with you.</span></p></div>
-  <div class="btns" style="width:auto"><a class="btn main" href="https://ig.me/m/trenerkaania" target="_blank" rel="noopener"><span lang="pl">Napisz do Ani</span><span lang="en">Message Ania</span></a><a class="btn" href="../#/signup"><span lang="pl">Mam kod</span><span lang="en">I have a join code</span></a></div>
+<section class="end"><div class="in">
+  <div><h2><span lang="pl">Nigdy nie jest za późno</span><span lang="en">It’s never too late</span></h2><p class="lead"><span lang="pl">Zacznij od 20 minut rozmowy z Anią. Za darmo.</span><span lang="en">Start with 20 minutes with Ania. It’s free.</span></p><div class="btns"><a class="btn go" href="#start" data-start><span lang="pl">Umów darmową rozmowę</span><span lang="en">Get my free call</span></a><a class="btn" href="../#/signup"><span lang="pl">Mam kod</span><span lang="en">I have a join code</span></a></div></div>
+  <div class="rise"><img src="img/3d/kettlebell.webp" alt="" width="800" height="800" loading="lazy"></div>
 </div></section>
 </main>
-<footer><div class="in"><span>Train with Ania</span><a href="https://www.instagram.com/trenerkaania/" target="_blank" rel="noopener">Instagram @trenerkaania</a><a href="../"><span lang="pl">Zaloguj</span><span lang="en">Sign in</span></a><a href="../#/privacy"><span lang="pl">Prywatność</span><span lang="en">Privacy</span></a></div></footer>
-<script>
-// Language: what was chosen before, otherwise Polish for Polish browsers and English for the rest.
-{
-  const root = document.documentElement, pics = document.querySelectorAll('img[data-pl]');
-  for (const i of pics) i.dataset.en = i.alt;
-  const set = (l) => { root.lang = root.dataset.lang = l; for (const i of pics) i.alt = i.dataset[l]; for (const x of document.querySelectorAll('[data-set]')) x.setAttribute('aria-pressed', x.dataset.set === l); };
-  set(root.dataset.lang);
-  for (const x of document.querySelectorAll('[data-set]')) x.onclick = () => { set(x.dataset.set); try { localStorage.setItem('ania-lang', x.dataset.set); } catch {} };
-}
-// Motion. Without this block the page is complete and still.
-{
-  const root = document.documentElement, $ = (x) => document.getElementById(x), all = (x) => [...document.querySelectorAll(x)];
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  // Each word of the title rises on its own.
-  for (const span of all('h1 [lang]')) {
-    const words = span.textContent.split(' '); span.textContent = '';
-    words.forEach((w, i) => { const o = document.createElement('span'), n = document.createElement('i'); o.className = 'word'; o.style.setProperty('--i', i); n.textContent = w; o.append(n); span.append(o, ' '); });
-  }
-  for (const box of all('.titles .in, .steps, .app')) [...box.querySelectorAll(':scope > .see:not(h2)')].forEach((x, i) => x.style.setProperty('--i', i));
-  if (!calm.matches && 'IntersectionObserver' in window) {
-    root.classList.add('move');
-    const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in-view'); seen.unobserve(e.target); } }, { rootMargin: '0px 0px -10% 0px' });
-    all('.see').forEach((x) => seen.observe(x));
-    const play = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('play'); play.unobserve(e.target); } }, { threshold: .55 });
-    all('.phone').forEach((x) => play.observe(x));
-    let due = false;
-    const move = () => {
-      due = false; if (!root.classList.contains('move')) return;
-      const y = scrollY, end = root.scrollHeight - innerHeight;
-      $('read').style.transform = `scaleX(${end > 0 ? Math.min(1, y / end) : 0})`;
-      $('slide').style.transform = `translate3d(${-(y * .45 % ($('slide').offsetWidth / 3))}px,0,0)`;
-      if (y < innerHeight) $('drift').style.transform = `translate3d(0,${-Math.min(40, y * .08)}px,0)`;
-    };
-    addEventListener('scroll', () => { if (!due) { due = true; requestAnimationFrame(move); } }, { passive: true }); move();
-    calm.addEventListener('change', () => { root.classList.toggle('move', !calm.matches); if (calm.matches) run(false); });
-  }
-  // The 2-1-3 tempo: one round of the ring is one rep of 6 seconds.
-  const SVG = 'http://www.w3.org/2000/svg', R = 210, L = 2 * Math.PI * R, parts = [[0, 2], [2, 1], [3, 3]], gap = 26, rows = all('#phases li');
-  const arc = (from, len, cls) => { const c = document.createElementNS(SVG, 'circle'); for (const [k, v] of [['cx', 240], ['cy', 240], ['r', R], ['class', cls], ['stroke-dashoffset', -(from / 6 * L + gap / 2)]]) c.setAttribute(k, v); $('ring').append(c); c.full = len / 6 * L - gap; return c; };
-  const long = (c, f) => { const n = Math.max(0, c.full * f); c.setAttribute('stroke-dasharray', `${n} ${L}`); c.style.opacity = n > 1 ? 1 : 0; };
-  parts.forEach(([a, n]) => long(arc(a, n, 'arc'), 1));
-  const lit = parts.map(([a, n]) => arc(a, n, 'arc go')), ease = (x) => x * x * (3 - 2 * x);
-  const draw = (t) => {
-    const at = parts.findIndex(([a, n]) => t < a + n), [a, n] = parts[at], f = (t - a) / n, turn = t / 6 * 2 * Math.PI;
-    lit.forEach((c, i) => long(c, i < at ? 1 : i === at ? f : 0));
-    $('ball').setAttribute('cx', 240 + R * Math.sin(turn)); $('ball').setAttribute('cy', 240 - R * Math.cos(turn));
-    $('bar').setAttribute('transform', `translate(0 ${at === 0 ? 220 - 90 * ease(f) : at === 1 ? 130 : 130 + 90 * ease(f)})`);
-    const left = String(Math.ceil(n - (t - a))); if ($('num').textContent !== left) $('num').textContent = left;
-    rows.forEach((x, i) => x.classList.toggle('on', i === at));
-  };
-  let on = false, shown = false, t = 0, was = 0, frame = 0;
-  const tick = (now) => { t = (t + Math.min(.1, (now - was) / 1000)) % 6; was = now; draw(t); frame = requestAnimationFrame(tick); };
-  const go = () => { cancelAnimationFrame(frame); if (on && shown) { was = performance.now(); frame = requestAnimationFrame(tick); } };
-  function run(x) { on = x; $('stop').querySelector('.p').hidden = !x; $('stop').querySelector('.g').hidden = x; go(); }
-  draw(0); $('stop').hidden = false; $('stop').onclick = () => run(!on);
-  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { shown = e.isIntersecting; go(); }, { threshold: .3 }).observe($('ring').closest('svg')); else shown = true;
-  run(!calm.matches);
-}
-</script>
+<footer><div class="in"><span class="n">Train with Ania</span><a href="https://www.instagram.com/trenerkaania/" target="_blank" rel="noopener">Instagram @trenerkaania</a><a href="../"><span lang="pl">Zaloguj</span><span lang="en">Sign in</span></a><a href="../#/privacy"><span lang="pl">Prywatność</span><span lang="en">Privacy</span></a></div></footer>
+<div class="bar glass" id="bar"><a class="btn go" href="#start" data-start><span lang="pl">Umów darmową rozmowę</span><span lang="en">Get my free call</span></a></div>
+<script type="module" src="page.js"></script>
 </body>
 </html>
